@@ -1,0 +1,80 @@
+.panel {
+  width: 210px;
+  border-right: var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--bg);
+}
+
+.section {
+  padding: 12px;
+  border-bottom: var(--border-sm);
+}
+
+.runRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: var(--border-sm);
+  margin-bottom: 4px;
+  text-align: left;
+  font-size: 10px;
+  transition: background .1s;
+}
+.runRow:last-child { margin-bottom: 0; }
+.runRow.selected { background: var(--char); color: var(--bg); }
+.runRow.selected .dim { opacity: 0.6; }
+
+.runInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  overflow: hidden;
+}
+
+.runId {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loss {
+  font-size: 11px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.alertCounts {
+  display: flex;
+  gap: 12px;
+  font-size: 10px;
+}
+.alertCounts span { display: flex; align-items: center; gap: 4px; }
+
+.alertList {
+  overflow-y: auto;
+  max-height: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.alertRow {
+  font-size: 9px;
+  padding: 3px 5px;
+  border-left: 2px solid var(--dim2);
+  line-height: 1.3;
+  display: flex;
+  gap: 5px;
+}
+.alertRow.warn { border-left-color: var(--health-2); }
+.alertRow.crit { border-left-color: var(--health-4); }
+
+.alertStep { flex-shrink: 0; opacity: 0.45; }
+.alertMsg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

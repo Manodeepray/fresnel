@@ -1,0 +1,47 @@
+@import './tokens.css';
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--char);
+  font-family: var(--mono);
+  font-size: 11px;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+button { font-family: var(--mono); cursor: pointer; background: none; color: var(--char); }
+button:hover { background: var(--dim2); }
+
+.serif  { font-family: var(--serif); }
+.mono   { font-family: var(--mono); }
+.dim    { opacity: 0.45; }
+.accent { color: var(--accent); }
+
+.section-title {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.45;
+  margin-bottom: 6px;
+}
+
+.dot {
+  display: inline-block;
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--health-1);
+  flex-shrink: 0;
+}
+.dot.warn  { background: var(--health-2); }
+.dot.alert { background: var(--health-3); }
+.dot.crit  { background: var(--health-4); }

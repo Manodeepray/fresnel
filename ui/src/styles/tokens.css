@@ -1,0 +1,20 @@
+:root {
+  --bg:        #FAF9F5;
+  --char:      #141413;
+  --accent:    #a2bffe;
+  --dim:       rgba(20, 20, 19, 0.4);
+  --dim2:      rgba(20, 20, 19, 0.15);
+  --grid:      rgba(20, 20, 19, 0.055);
+  --border:    2px solid #141413;
+  --border-sm: 1px solid #141413;
+  --border-h:  3px solid #141413;
+  --serif:     'Lora', Georgia, serif;
+  --mono:      'JetBrains Mono', 'Fira Code', monospace;
+
+  /* health colors */
+  --health-0:  #ffffff;
+  --health-1:  #4ade80;   /* green */
+  --health-2:  #facc15;   /* yellow */
+  --health-3:  #fb923c;   /* orange */
+  --health-4:  #f87171;   /* red */
+}

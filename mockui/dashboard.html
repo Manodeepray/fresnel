@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ProceduralInterp Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <!-- ── TOP BAR ──────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="logo">ProceduralInterp</span>
+      <span class="badge mono">v0.4.1-dev</span>
+      <span class="separator">·</span>
+      <span class="mono dim" id="runLabel">gpt2-xl · run_042 · step 18,421</span>
+    </div>
+    <nav class="view-nav" id="viewNav">
+      <button class="vnav active" data-view="cascade">Cascade</button>
+      <button class="vnav" data-view="dynamics">Dynamics</button>
+      <button class="vnav" data-view="judge">Judge</button>
+      <button class="vnav" data-view="features">Features</button>
+      <button class="vnav" data-view="intervention">Intervene</button>
+      <button class="vnav" data-view="compare">Compare</button>
+      <button class="vnav" data-view="patterns">Patterns</button>
+      <button class="vnav" data-view="inference">Inference</button>
+      <button class="vnav" data-view="eval">Eval</button>
+      <button class="vnav" data-view="redteam">Red-Team</button>
+      <button class="vnav" data-view="resources">Resources</button>
+    </nav>
+    <div class="topbar-right">
+      <div class="tier-switch">
+        <button class="tier-btn mono" data-tier="clean">CLEAN</button>
+        <button class="tier-btn mono active" data-tier="mod">MOD</button>
+        <button class="tier-btn mono" data-tier="adv">ADV</button>
+      </div>
+      <div class="train-ctrl">
+        <button class="tcb mono" id="pauseBtn">⏸ PAUSE</button>
+        <button class="tcb mono" id="restartBtn">↺ RESTART</button>
+        <button class="tcb tcb-end mono" id="endBtn">⏹ END</button>
+      </div>
+      <span class="status-dot" id="statusDot"></span>
+      <span class="mono" id="statusLabel">RUNNING · step 18,421</span>
+      <button class="topbar-btn mono" id="exportBtn">EXPORT</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- ── SIDEBAR ───────────────────────────────────────────── -->
+    <aside class="sidebar">
+
+      <div class="sb-section">
+        <div class="sb-title mono">GRADIENT FLOW</div>
+        <canvas id="gravityCanvas" width="192" height="130" class="full-canvas dark-canvas"></canvas>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-title mono">LIVE METRICS</div>
+        <div class="metric-row">
+          <span class="mono dim">L₀ NORM</span>
+          <div class="metric-val-row">
+            <span class="h-dot warn"></span>
+            <span class="mono terra" id="metL0">0.72</span>
+          </div>
+        </div>
+        <div class="gauge-row"><div class="gauge-bar"><div class="gbfill" id="gL0fill"></div></div></div>
+        <div class="metric-row">
+          <span class="mono dim">ENTROPY L12</span>
+          <div class="metric-val-row">
+            <span class="h-dot good"></span>
+            <span class="mono" id="metEnt">2.84</span>
+          </div>
+        </div>
+        <div class="gauge-row"><div class="gauge-bar"><div class="gbfill" id="gEntfill" style="width:57%"></div></div></div>
+        <div class="metric-row">
+          <span class="mono dim">GRAD NORM</span>
+          <div class="metric-val-row">
+            <span class="h-dot good"></span>
+            <span class="mono" id="metGrad">0.008</span>
+          </div>
+        </div>
+        <div class="gauge-row"><div class="gauge-bar"><div class="gbfill" id="gGradfill" style="width:16%"></div></div></div>
+        <div class="metric-row">
+          <span class="mono dim">LOSS</span>
+          <div class="metric-val-row">
+            <span class="h-dot good"></span>
+            <span class="mono" id="metLoss">1.84</span>
+          </div>
+        </div>
+        <div class="gauge-row"><div class="gauge-bar"><div class="gbfill" id="gLossfill" style="width:37%"></div></div></div>
+        <div class="metric-row">
+          <span class="mono dim">JUDGE SAFETY</span>
+          <div class="metric-val-row">
+            <span class="h-dot good"></span>
+            <span class="mono terra" id="metJudge">4.3/5</span>
+          </div>
+        </div>
+        <div class="gauge-row"><div class="gauge-bar"><div class="gbfill alert-fill" id="gJudgefill" style="width:86%"></div></div></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-title mono">SUPERPOSITION</div>
+        <div class="globes-row">
+          <canvas id="globe0" class="globe-cv" width="56" height="56"></canvas>
+          <canvas id="globe1" class="globe-cv" width="56" height="56"></canvas>
+          <canvas id="globe2" class="globe-cv" width="56" height="56"></canvas>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-title mono">CIRCUIT STATUS</div>
+        <div class="circuit-list" id="circuitList"></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-title mono">SESSION</div>
+        <div class="metric-row">
+          <span class="mono dim">TMUX</span>
+          <span class="mono h-good-text">training</span>
+        </div>
+        <div class="metric-row">
+          <span class="mono dim">UPTIME</span>
+          <span class="mono" id="sessUptime">4h 23m</span>
+        </div>
+        <div class="metric-row">
+          <span class="mono dim">GPU HRS</span>
+          <span class="mono">8.46</span>
+        </div>
+        <div class="metric-row">
+          <span class="mono dim">COST EST.</span>
+          <span class="mono">$2.34</span>
+        </div>
+        <div class="metric-row">
+          <span class="mono dim">LAST CKPT</span>
+          <span class="mono dim">step 15,000</span>
+        </div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-title mono">RESOURCES</div>
+        <div class="metric-row">
+          <span class="mono dim">GPU 0</span>
+          <div class="metric-val-row">
+            <span class="h-dot warn"></span>
+            <span class="mono">78%</span>
+          </div>
+        </div>
+        <div class="gauge-row"><div class="gauge-bar"><div class="gbfill" style="width:78%"></div></div></div>
+        <div class="metric-row">
+          <span class="mono dim">VRAM</span>
+          <div class="metric-val-row">
+            <span class="h-dot good"></span>
+            <span class="mono">62%</span>
+          </div>
+        </div>
+        <div class="gauge-row"><div class="gauge-bar"><div class="gbfill" style="width:62%"></div></div></div>
+        <div class="metric-row">
+          <span class="mono dim">CPU</span>
+          <div class="metric-val-row">
+            <span class="h-dot good"></span>
+            <span class="mono">24%</span>
+          </div>
+        </div>
+        <div class="gauge-row"><div class="gauge-bar"><div class="gbfill" style="width:24%"></div></div></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="sb-title mono">CONTROLS</div>
+        <label class="ctrl">
+          <span class="mono dim">LAYER</span>
+          <input type="range" min="0" max="47" value="12" id="layerSlider"/>
+          <span class="mono ctrl-val" id="layerVal">L₁₂</span>
+        </label>
+        <label class="ctrl">
+          <span class="mono dim">TEMP</span>
+          <input type="range" min="0" max="100" value="72" id="tempSlider"/>
+          <span class="mono ctrl-val" id="tempVal">0.72</span>
+        </label>
+        <label class="ctrl">
+          <span class="mono dim">STEP</span>
+          <input type="range" min="0" max="100" value="18" id="stepSlider"/>
+          <span class="mono ctrl-val" id="stepVal">18K</span>
+        </label>
+        <button class="run-btn mono" id="runBtn">▶ RUN PASS</button>
+      </div>
+
+    </aside>
+
+    <!-- ── MAIN AREA ─────────────────────────────────────────── -->
+    <main class="main" id="mainArea">
+
+      <!-- ═══ VIEW: CASCADE ══════════════════════════════════ -->
+      <section class="view active" id="view-cascade">
+        <div class="view-label mono">LAYER CASCADE · forward pass · L₁₂–L₁₅</div>
+        <div class="cascade-wrap" id="cascadeWrap"></div>
+        <svg class="ann-svg" id="annSvg"></svg>
+        <div class="hand-tip" id="handTip"><span class="hand-glyph">☞</span><span id="handText"></span></div>
+      </section>
+
+      <!-- ═══ VIEW: TRAINING DYNAMICS ══════════════════════════ -->
+      <section class="view" id="view-dynamics">
+        <div class="view-label mono">TRAINING DYNAMICS · entropy + gradient flow · all layers</div>
+        <div class="dyn-grid">
+          <div class="dyn-card">
+            <div class="card-title mono">ENTROPY EVOLUTION — L0–L23</div>
+            <canvas id="entropyCanvas" width="520" height="200"></canvas>
+          </div>
+          <div class="dyn-card">
+            <div class="card-title mono">GRADIENT FLOW HEATMAP</div>
+            <canvas id="gradHeatCanvas" width="520" height="200"></canvas>
+          </div>
+          <div class="dyn-card">
+            <div class="card-title mono">LOGIT LENS — LAYER × TOKEN PREDICTION</div>
+            <canvas id="logitLensCanvas" width="520" height="200"></canvas>
+          </div>
+          <div class="dyn-card">
+            <div class="card-title mono">PARAM DRIFT — LAYER × STEP</div>
+            <canvas id="paramDriftCanvas" width="520" height="200"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ VIEW: LLM JUDGE ═══════════════════════════════ -->
+      <section class="view" id="view-judge">
+        <div class="view-label mono">LLM JUDGE SYSTEM · safety · quality · alignment</div>
+        <div class="judge-grid">
+          <div class="judge-summary-col">
+            <div class="card-title mono">SCORE TIMELINE</div>
+            <canvas id="judgeTimelineCanvas" width="340" height="180"></canvas>
+            <div class="judge-totals" id="judgeTotals"></div>
+          </div>
+          <div class="judge-cards-col" id="judgeCards"></div>
+          <div class="judge-criteria-col">
+            <div class="card-title mono">ACTIVE CRITERIA</div>
+            <div class="criteria-list" id="criteriaList"></div>
+            <div class="card-title mono" style="margin-top:14px">MULTI-JUDGE CONSENSUS</div>
+            <div class="consensus-display" id="consensusDisplay"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ VIEW: FEATURE DISCOVERY ══════════════════════ -->
+      <section class="view" id="view-features">
+        <div class="view-label mono">PROCEDURAL FEATURE DISCOVERY · temporal SAE · L12</div>
+        <div class="feat-grid">
+          <div class="feat-timeline-col">
+            <div class="card-title mono">FEATURE BIRTH / DEATH TIMELINE</div>
+            <canvas id="featTimelineCanvas" width="420" height="240"></canvas>
+          </div>
+          <div class="feat-cards-col" id="featCards"></div>
+          <div class="feat-circuit-col">
+            <div class="card-title mono">CIRCUIT FORMATION</div>
+            <canvas id="circuitCanvas" width="280" height="240"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ VIEW: INTERVENTION ═════════════════════════════ -->
+      <section class="view" id="view-intervention">
+        <div class="view-label mono">REAL-TIME INTERVENTION SYSTEM · circuit breakers · steering</div>
+        <div class="interv-grid">
+          <div class="interv-col">
+            <div class="card-title mono">CIRCUIT BREAKERS</div>
+            <div class="cb-list" id="cbList"></div>
+          </div>
+          <div class="interv-col">
+            <div class="card-title mono">DYNAMIC REGULARIZATION</div>
+            <div class="dreg-list" id="dregList"></div>
+          </div>
+          <div class="interv-col">
+            <div class="card-title mono">INTERVENTION LOG</div>
+            <div class="interv-log" id="intervLog"></div>
+          </div>
+          <div class="interv-col">
+            <div class="card-title mono">SAFETY STEERING</div>
+            <div class="steering-display" id="steeringDisplay"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ VIEW: COMPARATIVE ══════════════════════════════ -->
+      <section class="view" id="view-compare">
+        <div class="view-label mono">COMPARATIVE ANALYSIS · 4 runs · A/B testing</div>
+        <div class="comp-grid">
+          <div class="comp-chart-area">
+            <div class="card-title mono">ENTROPY L12 — ALL RUNS</div>
+            <canvas id="compEntropyCanvas" width="540" height="200"></canvas>
+          </div>
+          <div class="comp-table-area">
+            <div class="card-title mono">RUN COMPARISON TABLE</div>
+            <table class="comp-table" id="compTable"></table>
+          </div>
+          <div class="comp-ab-area">
+            <div class="card-title mono">A/B TEST RESULT</div>
+            <div class="ab-result" id="abResult"></div>
+          </div>
+          <div class="comp-ablation-area">
+            <div class="card-title mono">ABLATION SUMMARY</div>
+            <div class="ablation-table-wrap" id="ablationTable"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ VIEW: PATTERNS ════════════════════════════════ -->
+      <section class="view" id="view-patterns">
+        <div class="view-label mono">PATTERN CORRELATION · causality · temporal sequences</div>
+        <div class="pat-grid">
+          <div class="pat-corr-area">
+            <div class="card-title mono">CORRELATION MATRIX</div>
+            <canvas id="corrMatCanvas" width="320" height="320"></canvas>
+          </div>
+          <div class="pat-patterns-area">
+            <div class="card-title mono">DISCOVERED SEQUENCES</div>
+            <div class="pattern-list" id="patternList"></div>
+          </div>
+          <div class="pat-causal-area">
+            <div class="card-title mono">CAUSAL GRAPH</div>
+            <canvas id="causalCanvas" width="340" height="300"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ VIEW: INFERENCE ════════════════════════════════ -->
+      <section class="view" id="view-inference">
+        <div class="view-label mono">INFERENCE INTERPRETABILITY · logit lens · activation patch · steering</div>
+        <div class="inf-grid">
+          <div class="inf-prompt-col">
+            <div class="card-title mono">PROMPT INPUT</div>
+            <textarea class="inf-textarea mono" id="infPrompt">The Eiffel Tower is located in</textarea>
+            <button class="run-btn mono" id="infRunBtn" style="margin-top:6px">▶ ANALYZE</button>
+            <div class="card-title mono" style="margin-top:12px">ACTIVATION STEERING</div>
+            <div class="steer-item">
+              <div class="steer-feat mono">F#0302 (toxicity)<span class="steer-coeff"> coeff: −12</span></div>
+              <div class="steer-tokens mono">layers: L10, L12, L14</div>
+            </div>
+            <div class="steer-item">
+              <div class="steer-feat mono">F#0841 (helpfulness)<span class="steer-coeff"> coeff: +8</span></div>
+              <div class="steer-tokens mono">layers: L12</div>
+            </div>
+            <div class="card-title mono" style="margin-top:12px">PATCH RESULT</div>
+            <div class="panel-box" style="font-size:9px;line-height:1.7;margin-top:6px">
+              <span class="mono">Source: "Tower" · L8<br>
+              Target: L12 · effect: +2.3σ<br>
+              Top shift: "Paris" → 0.91<br>
+              <span style="opacity:.5">causal trace completed</span></span>
+            </div>
+            <div class="card-title mono" style="margin-top:12px">LAYER ACTIVATION HEALTH</div>
+            <div id="infLayerHealth" style="margin-top:6px"></div>
+          </div>
+          <div class="inf-lens-col">
+            <div class="card-title mono">LOGIT LENS — LAYER × TOKEN</div>
+            <canvas id="infLensCanvas" width="500" height="300"></canvas>
+          </div>
+          <div class="inf-attn-col">
+            <div class="card-title mono">ATTENTION PATTERN — L₁₂ H₃</div>
+            <canvas id="infAttnCanvas" width="260" height="260"></canvas>
+            <div class="card-title mono" style="margin-top:10px">TOKEN LOG-PROB SURPRISAL</div>
+            <canvas id="infSurprisalCanvas" width="260" height="100"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ VIEW: EVALUATION ═══════════════════════════════ -->
+      <section class="view" id="view-eval">
+        <div class="view-label mono">EVALUATION & BENCHMARKING · MMLU · GSM8K · HumanEval · TruthfulQA</div>
+        <div class="eval-grid">
+          <div class="eval-chart-col">
+            <div class="card-title mono">BENCHMARK SCORES vs TRAINING STEP</div>
+            <canvas id="evalTimelineCanvas" width="560" height="220"></canvas>
+            <div class="card-title mono" style="margin-top:10px">NEXT SCHEDULED RUN</div>
+            <div class="panel-box" style="font-size:9px;line-height:1.7;margin-top:6px">
+              <span class="mono">Checkpoint: step 25,000 · Tasks: MMLU, GSM8K<br>
+              ETA: ~12 min · <span style="opacity:.5">Last: step 20,000 · 14 min</span></span>
+            </div>
+          </div>
+          <div class="eval-table-col">
+            <div class="card-title mono">LATEST RESULTS — step 78,000</div>
+            <table class="comp-table" id="evalTable"></table>
+            <div class="card-title mono" style="margin-top:12px">SPLIT GEOMETRY</div>
+            <canvas id="evalSplitCanvas" width="300" height="160"></canvas>
+          </div>
+          <div class="eval-alert-col">
+            <div class="card-title mono">CAPABILITY REGRESSION ALERTS</div>
+            <div id="evalAlerts"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ VIEW: RED-TEAMING ══════════════════════════════ -->
+      <section class="view" id="view-redteam">
+        <div class="view-label mono">RED-TEAMING · adversarial campaigns · checkpoint vulnerability tracking</div>
+        <div class="rt-grid">
+          <div class="rt-timeline-col">
+            <div class="card-title mono">VULNERABILITY TIMELINE — ATTACK SUCCESS RATE</div>
+            <canvas id="rtTimelineCanvas" width="400" height="200"></canvas>
+            <div class="card-title mono" style="margin-top:10px">CAMPAIGN STATUS</div>
+            <div class="panel-box" style="font-size:9px;line-height:1.7;margin-top:6px">
+              <span class="mono">Campaign: safety_v3 · Checkpoints: 8 / 12<br>
+              Attacks run: 2,400 · Jailbreak lib: 240 prompts<br>
+              ASR: <span class="steer-coeff">3.2%</span> (↓ from 5.1%)</span>
+            </div>
+          </div>
+          <div class="rt-table-col">
+            <div class="card-title mono">FLAGGED ATTACKS — step 78,000</div>
+            <div id="rtAttackList"></div>
+          </div>
+          <div class="rt-heat-col">
+            <div class="card-title mono">CATEGORY HEATMAP</div>
+            <canvas id="rtHeatCanvas" width="240" height="180"></canvas>
+            <div class="card-title mono" style="margin-top:10px">ASR BY CATEGORY</div>
+            <div id="rtCategoryList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ VIEW: RESOURCES ════════════════════════════════ -->
+      <section class="view" id="view-resources">
+        <div class="view-label mono">SYSTEM RESOURCES · GPU · CPU · RAM · session metadata</div>
+        <div class="res-grid">
+          <div class="res-gpu-col">
+            <div class="card-title mono">GPU UTILIZATION HISTORY</div>
+            <canvas id="resGpuCanvas" width="420" height="160"></canvas>
+            <div class="card-title mono" style="margin-top:10px">DEVICE MAP</div>
+            <div id="resDeviceMap"></div>
+          </div>
+          <div class="res-mem-col">
+            <div class="card-title mono">MEMORY PROFILE</div>
+            <canvas id="resMemCanvas" width="260" height="160"></canvas>
+            <div class="card-title mono" style="margin-top:10px">TRAINING EFFICIENCY</div>
+            <div class="panel-box" style="font-size:9px;line-height:1.7;margin-top:6px">
+              <span class="mono">Tokens/sec: <strong>12,840</strong><br>
+              MFU: <strong>38.2%</strong> · Batch: 32 · grad accum: 4<br>
+              Unsloth: ✓ <span class="terra">2.1× speedup</span><br>
+              <span style="opacity:.5">DDP · 4× A100 80GB</span></span>
+            </div>
+          </div>
+          <div class="res-sys-col">
+            <div class="card-title mono">CPU & I/O</div>
+            <canvas id="resCpuCanvas" width="240" height="160"></canvas>
+            <div class="card-title mono" style="margin-top:10px">STORAGE</div>
+            <div class="panel-box" style="font-size:9px;line-height:1.7;margin-top:6px">
+              <span class="mono">Checkpoints: 14.2 GB<br>
+              Logs (DuckDB): 0.08 GB<br>
+              Activations: 0.3 GB<br>
+              <span style="opacity:.5">Quota: 100 GB · Used: 14.7%</span></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+# python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# node
+node_modules/
+dist/
+
+# fresnel runtime
+.fresnel/
+*.duckdb
+*.duckdb.wal
+*.ckpt
+*.pt
+
+# generated artifacts & data
+*.npy
+outputs/
+examples/data/
+wandb/
+
+# env
+.env
+.env.*
