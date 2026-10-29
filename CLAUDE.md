@@ -58,9 +58,23 @@ Implementation. Every function body, every component, every module in
 - **Don't pre-empt.** If asked for a design, give the design. Don't append
   "and here's the implementation."
 
+### Current exception: the reference-implementation pass
+
+As of 2026-10-29 the user asked Claude to build a complete CPU-only Phase 0 +
+Phase 1 as a **reference implementation**, on branch `reference/phase0`. The
+user will read it, decide what they'd change, then rebuild it themselves from
+tag `phase0-start` on `main`, diffing against the reference as they go. This is
+a deliberate hybrid learning approach, not a reversal of §1.
+
+So: if you find a fully implemented `fresnel/` on `reference/phase0` alongside a
+"the user writes the code" rule, that is expected and consistent. **The default
+in §1 still governs `main`.** Once the user begins their own build, go back to
+guiding and reviewing — do not write implementation code on `main`.
+
 ### Execution
 
-- **Never run training.** No long training jobs, no GPU work, no `python train*`.
+- **Never run training.** No long training jobs, no GPU work. CPU-only smoke
+  runs of a few steps are fine when verifying the reference implementation.
 - You may run tests, type-checks, linters, and small diagnostic snippets **when
   the user asks**. Ask first otherwise.
 - The user runs their own code. Their errors come to you as pasted output.

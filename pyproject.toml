@@ -1,0 +1,91 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fresnel"
+version = "0.1.0"
+description = "A visual IDE for training and interpretability experiments"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "manodeep" }]
+keywords = ["interpretability", "machine-learning", "training", "visualization"]
+
+# The core — ports, registry, graph, codegen — has NO runtime dependencies.
+# That is deliberate: Phase 0 must be installable and testable anywhere.
+dependencies = []
+
+[project.optional-dependencies]
+train   = ["torch>=2.2"]
+storage = ["duckdb>=1.0"]
+wandb   = ["wandb>=0.17"]
+api     = ["fastapi>=0.115", "uvicorn[standard]>=0.30", "websockets>=12"]
+dev     = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.6", "mypy>=1.11"]
+all     = ["fresnel[train,storage,wandb,api]"]
+
+[project.urls]
+Repository = "https://github.com/manodeepray/fresnel"
+
+[tool.hatch.build.targets.wheel]
+packages = ["fresnel"]
+
+# ---------------------------------------------------------------------------
+# ruff — linter + formatter
+# ---------------------------------------------------------------------------
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+extend-exclude = ["reference", "ui", "mockui"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",    # pycodestyle
+    "F",         # pyflakes
+    "I",         # isort — import ordering
+    "B",         # bugbear — likely bugs
+    "UP",        # pyupgrade — modern syntax
+    "SIM",       # simplify
+    "RUF",       # ruff-specific
+    "ANN",       # require type annotations
+    "PTH",       # prefer pathlib over os.path
+]
+ignore = [
+    "ANN401",    # allow `Any` — node params are genuinely dynamic
+    "E501",      # line length is the formatter's job, not the linter's
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN"]        # test functions don't need return annotations
+
+[tool.ruff.format]
+quote-style = "double"
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --strict-config"
+markers = [
+    "slow: needs a real model or many steps (deselect with '-m \"not slow\"')",
+    "gpu: requires CUDA",
+]
+
+# ---------------------------------------------------------------------------
+# mypy
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.11"
+files = ["fresnel", "tests"]
+exclude = ["reference/"]
+
+# Strict enough to catch real mistakes, not so strict it fights you on day one.
+strict = true
+warn_unreachable = true
+disallow_untyped_defs = true
+no_implicit_reexport = false      # __init__.py re-exports are intentional here
+
+[[tool.mypy.overrides]]
+module = ["torch.*", "duckdb.*", "wandb.*"]
+ignore_missing_imports = true

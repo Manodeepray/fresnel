@@ -1,38 +1,40 @@
 # TODO — FRESNEL
 
-> Active tasks only. `(u)` = user writes · `(c)` = Claude writes.
-> Contract: `ARCHITECTURE.md`. History: `updates.md`.
+> `(u)` = you · `(c)` = Claude.
+> Phases: `ROADMAP.md` · Contract: `ARCHITECTURE.md` · History: `updates.md`
 
 ---
 
-## High — the contract (no ML code; buildable without a GPU)
+## Current arrangement — reference-implementation pass
 
-- [x] Rewrite `CLAUDE.md` — role contract, reframed scope (c)
-- [x] Write `ARCHITECTURE.md` — binding v1 design (c)
-- [ ] Repo restructure — rename pkg to `fresnel`, delete ~200 empty files, `system-design/` → `reference/specs/` (c, needs go-ahead)
-- [ ] `fresnel/graph/ports.py` — `PortType`, `PortSpec`, `ParamSpec` (u)
-- [ ] `fresnel/registry.py` — `@register_node`, `get_node`, `palette()` (u)
-- [ ] `fresnel/nodes/base.py` — `Node`, `TransformNode`, `ProcessNode`, `ObserverNode`, `Capture`, default `emit` (u)
-- [ ] Contract tests — parameterized over the registry (c)
-- [ ] `fresnel/graph/schema.py` + `validate.py` — all 8 rejection cases (u)
-- [ ] `fresnel/graph/compile.py` — `EmitContext`, `Emission`, `compile_graph` (u)
-- [ ] Codegen golden tests (c)
+Claude builds a complete CPU-only Phase 0 + Phase 1 on branch
+`reference/phase0`. You read it, iterate on the design, then rebuild it yourself
+from tag `phase0-start` on `main`, diffing against the reference as you go.
 
-## Medium — make it run
+- [x] Restructure repo — 140 empty files deleted, `reference/` created (c)
+- [x] Scaffolding — `pyproject.toml`, ruff/pytest/mypy, `.venv`, `README.md` (c)
+- [x] Tag `phase0-start`, branch `reference/phase0` (c)
+- [ ] Phase 0 reference impl — ports, registry, nodes/base, schema, validate, compile (c)
+- [ ] Phase 1 reference impl — lib/, six nodes, runtime, CPU nanoGPT end to end (c)
+- [ ] Tests — contract, validation, codegen golden, capture, silence (c)
+- [ ] Read it, decide what you'd change, tell me (u)
+- [ ] Fix `ARCHITECTURE.md` to match whatever the implementation taught us (c)
 
-- [ ] `fresnel/lib/` — port `tracker.py` hook logic + `logit_lens.py` into real library fns (u)
-- [ ] The six v1 nodes (`ARCHITECTURE.md` §10) (u)
-- [ ] `fresnel/runtime/` — `events.py`, `control.py`, `storage.py` (u)
-- [ ] Overhead + capture + silence tests (c)
-- [ ] `api/` — graph CRUD, run launch, WS event stream (u)
+## Then — your build
 
-## Low — the canvas
+- [ ] `git switch main` (at `phase0-start`) and rebuild Phase 0 yourself (u)
+- [ ] `git diff main reference/phase0 -- <file>` after each file (u)
+- [ ] Skim `timm`'s `@register_model` before `registry.py` (u)
+- [ ] Skim ComfyUI's `NODE_CLASS_MAPPINGS` + `INPUT_TYPES` before `nodes/base.py` (u)
+- [ ] Read the logit lens blog post before Phase 1 (u)
 
-- [ ] Add React Flow; canvas palette driven by `GET /nodes` (u)
-- [ ] Live viz panel: loss + logit-lens grid (u)
-- [ ] Eject button → show `run.py` (u)
+## Deferred
 
-## Open questions (`ARCHITECTURE.md` §12)
+- [ ] Phase 2 — API + React Flow canvas. Not started; check in before beginning.
+- [ ] Resolve `ParamSpec` `required` inconsistency (`ARCHITECTURE.md` §4 vs §7)
+- [ ] Open questions — `ARCHITECTURE.md` §12
 
-- [ ] Decide: comparison/branching representation — leaning outside the graph
-- [ ] Decide: multi-GPU placement — leaning launch config
+## Phase 1 is done when
+
+The compiled script trains nanoGPT on CPU, logs to DuckDB, writes logit-lens
+artifacts, and pause/resume works from another terminal.

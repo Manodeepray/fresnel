@@ -1,4 +1,84 @@
-# ProceduralInterp — Session Updates Log
+# FRESNEL — Session Updates Log
+
+> Renamed from ProceduralInterp on 2026-10-29. Entries before that date use the
+> old name and reflect the superseded 22-module platform scope.
+
+---
+
+## Session: 2026-10-29 (project reset — reframe, role change, restructure)
+
+### Context
+
+Full project reset. The user asked for an audit of what had been done, then
+reframed the project's direction, then changed Claude's role in it.
+
+Three things happened, in order:
+
+1. **Audit.** The project was design-complete and code-empty: ~340 KB of
+   specification (22 modules) against ~7.5 KB of working code, 140 empty
+   placeholder files, and one example that had been run once. Two earlier
+   attempts in-tree showed the same pattern — the narrowest (`logits analysis
+   tool`) was the only one that produced a working artifact; the ambitious one
+   (`delta weight`) stayed empty. Diagnosis: scope was the constraint, not
+   capability. Also found that the previous session's log was incomplete — the
+   React UI, `api/standalone.py` and the actual training run were never logged.
+2. **Reframe.** Scope changed from "22-module interpretability platform" to a
+   **node-graph visual IDE for training and interp experiments** (ComfyUI/n8n in
+   spirit). Goal is accessibility, not research novelty. Project renamed to
+   **FRESNEL** (the user's own name for it in `modification.md`).
+3. **Role change.** The user now writes all implementation code. Claude does
+   architecture, specs, tests, review, debugging, and ideation — explicitly to
+   serve the user's goal of becoming a better engineer.
+
+### Files Read
+
+- `TODO.md`, `updates.md` — progress tracking state; found the 2026-05-06 entry incomplete
+- `modification.md` — raw scope notes; the "BY ME" section and "MAIN MODIFICATION" are the real statement of intent, and the source of the name FRESNEL
+- `novlty-of-tracker.md` — spectral/RMT/ΔW novelty analysis; identified as the original research thesis, now deferred
+- `delta weight/00-projectflow.md`, `README.md` — prior attempt, near-empty
+- `logits analysis tool/` — `commands.md`, `extract_logits.py`, outputs; prior attempt that *worked*, 1.2 GB of real GPT-2 logprobs
+- `ui/src/App.tsx`, `ui/package.json`, `api/standalone.py` — unlogged work from the previous session
+- File-size census across the whole tree — established the design/code imbalance
+
+### Files Created / Edited — all by Claude
+
+- `CLAUDE.md` — **rewritten.** New §1 "Your Role" defining the collaboration contract (user implements; Claude designs/specs/tests/reviews/debugs), with explicit rules of engagement and three exceptions. §4 rewritten for the node-graph reframe plus an explicit out-of-scope list and a spec-discipline warning. §5 records the new architecture decisions.
+- `ARCHITECTURE.md` — **new, binding.** v1 contract: the thin-wrapper principle, layer/dependency structure, port and param types, the three node kinds, `Capture` declarations, graph JSON schema, validation rejection cases, registry, codegen pipeline and target output shape, runtime (events, control protocol, storage), the six v1 nodes, test strategy, six open questions, build order. Contains interfaces and type signatures only — no function bodies, per the role contract.
+- `ROADMAP.md` — **new.** Four phases, each with a "done when it runs" criterion, plus a parked-scope list and a learning track (concepts per phase, codebases to read, papers).
+- `TODO.md` — **rewritten twice.** Now Phase 0 only, ~25 lines, tasks tagged `(u)`/`(c)`.
+- `README.md` — **new.** Public-facing: what it is, why, the three shaping design decisions, dev setup, repo map.
+- `reference/README.md` — **new.** Explains that `reference/` is a library and not a backlog, with a table of what each superseded spec contains and what `old-core/` is worth mining for.
+- `pyproject.toml` — **new, at root.** Hatchling build, `fresnel` 0.1.0, **zero core dependencies** (deliberate: Phase 0 must be installable anywhere), optional groups `train`/`storage`/`wandb`/`api`/`dev`/`all`, plus ruff, pytest and mypy config in one file.
+- `fresnel/` — package skeleton created: `graph/`, `nodes/`, `runtime/`, `lib/`, each with a docstring-only `__init__.py`. **No placeholder module files** — that pattern is what produced 140 empty files.
+- Memory: `feedback_claude_role.md`, `project_fresnel_direction.md` created; `MEMORY.md` rewritten (old version claimed the project was code-empty, which had become false).
+
+### Deleted / Moved
+
+- **Deleted 140 empty placeholder files** plus `assets/`, `docker/`, `scripts/`, `configs/`, `Makefile`, egg-info, `__pycache__`
+- **Deleted 1.29 GB** of regenerable artifacts: `logprobs.npy` (1.29 GB), `token_ids.npy`, `nanogpt_interp.duckdb`, `.duckdb.wal`
+- `system-design/` → `reference/specs/`
+- `INTERP_TOOL_SPEC.md`, `interp-analysis-tool.md`, `gui.md`, `REQUIREMENTS_SPEC.md`, `novlty-of-tracker.md`, `PROJECT_STRUCTURE.md` → `reference/`
+- `packages/core/proceduralinterp/` and `api/` → `reference/old-core/` (raw material for `fresnel/lib/`, kept in-tree so porting hook logic doesn't require `git show`)
+- Project directory renamed `proceduralinterp` → `fresnel`; Claude's memory directory moved to match
+
+### Infrastructure
+
+- `git init -b main` (user) — the project had **no version control** through two restarts and 140-file deletions. Initial commit `595f301` captures the pre-restructure state.
+- `.gitignore` written before first commit; secret scan run first (clean — no `.env`, no key-shaped strings)
+- `.venv` created, `pip install -e ".[dev]"`; ruff, ruff format, mypy --strict and pytest all run clean on the skeleton
+
+### Key Decisions Made This Session
+
+- **Codegen is the only execution path.** Claude pushed past the user's choice of "graph compiles to Python": there is no graph interpreter at all. Run compiles a script and launches it via `subprocess.Popen(start_new_session=True)`. UI runs and script runs are identical by construction, headless is free, and the run survives the UI closing. Accepted cost: tracebacks point at generated code, so readability of generated output is a hard requirement.
+- **Training is a stateful `ProcessNode`**, not a DAG step — long-lived, emits a step stream, accepts control signals. Interp tools are `ObserverNode`s subscribing to it. Two node kinds fixed in the contract from day one.
+- **`Capture` declarations are the instrumentation foundation.** Observers declare what they need; the loop installs only those hooks, only on steps where that observer fires. Zero observers must mean zero overhead. This is what decides whether FRESNEL gets disabled before real runs.
+- **`target` as a declared string on each node** — the node names the library symbol it wraps, which turns the thin-wrapper principle from a convention into something a test can enforce via AST inspection.
+- **Exact port type matching only** in v1. No coercion, no subtyping — much harder to remove later than to add.
+- **Zero core dependencies** for the library. Phase 0 (ports, registry, graph, codegen) contains no ML code and needs no GPU, so it should be installable and testable anywhere.
+- **First interp tool: logit lens** — prior art that already worked, highly visual, works in both training and inference.
+- **v1 is six nodes.** Ship one working graph end to end before adding a seventh.
+- Spectral/ΔW/LoRA-intruder research explicitly **deferred to a use case on top of the platform**, not the platform's purpose.
+- Open inconsistency flagged in `ARCHITECTURE.md` (§4 `ParamSpec` has no `required` field, §7 says registration should reject params lacking one). Left for the user to resolve while writing `ports.py`; doc to be corrected to match their decision.
 
 ---
 
