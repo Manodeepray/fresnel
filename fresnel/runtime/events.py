@@ -57,8 +57,14 @@ class Capture(StrEnum):
 FREE_CAPTURES: frozenset[Capture] = frozenset({Capture.LOSS})
 """Captures that require no hooks and so never gate anything."""
 
-HOOK_CAPTURES: frozenset[Capture] = frozenset({Capture.ACTIVATIONS, Capture.LOGITS})
-"""Captures that require installing forward hooks for the step."""
+HOOK_CAPTURES: frozenset[Capture] = frozenset({Capture.ACTIVATIONS})
+"""Captures that require installing forward hooks for the step.
+
+Only activations need hooks. Logits come back from the forward call, gradients
+are readable from `p.grad` after backward, and weights and optimizer state are
+simply there -- so those are gated by `every` but cost no instrumentation. This
+set is what the loop checks to decide whether to install anything at all.
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +154,8 @@ class Observer(Protocol):
     every: int
     requires: frozenset[Capture]
 
+    def on_run_start(self, ctx: RunContext) -> None: ...
+
     def on_step(self, ctx: StepContext) -> Mapping[str, float] | None: ...
 
     def on_run_end(self, ctx: RunContext) -> None: ...
@@ -168,6 +176,16 @@ class BaseObserver:
 
     def should_fire(self, step: int) -> bool:
         return step % self.every == 0
+
+    def on_run_start(self, ctx: RunContext) -> None:
+        """Called once before the first step, for every observer.
+
+        This is also where shared infrastructure gets published: a logger owning
+        a `Storage` assigns it to `ctx.storage` here, which is how an interp
+        observer indexes its artifacts and how the host records alerts without
+        either knowing a logger exists.
+        """
+        return None
 
     def on_step(self, ctx: StepContext) -> Mapping[str, float] | None:
         raise NotImplementedError

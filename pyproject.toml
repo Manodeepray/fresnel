@@ -24,6 +24,9 @@ api     = ["fastapi>=0.115", "uvicorn[standard]>=0.30", "websockets>=12"]
 dev     = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.6", "mypy>=1.11"]
 all     = ["fresnel[train,storage,wandb,api]"]
 
+[project.scripts]
+fresnel = "fresnel.cli:main"
+
 [project.urls]
 Repository = "https://github.com/manodeepray/fresnel"
 
@@ -89,3 +92,12 @@ no_implicit_reexport = false      # __init__.py re-exports are intentional here
 [[tool.mypy.overrides]]
 module = ["torch.*", "duckdb.*", "wandb.*"]
 ignore_missing_imports = true
+
+# Tests exercise the contract deliberately, including with wrong types.
+# Full strictness here fights the tests rather than finding bugs.
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_any_generics = false
+warn_return_any = false
+disable_error_code = ["arg-type", "list-item", "comparison-overlap", "func-returns-value", "var-annotated"]

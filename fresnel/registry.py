@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Iterator, Mapping
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from fresnel.errors import RegistryError
 
@@ -86,14 +86,14 @@ def iter_nodes() -> Iterator[type[Node]]:
     yield from _REGISTRY.values()
 
 
-def palette() -> dict[str, list[dict[str, object]]]:
+def palette() -> dict[str, list[dict[str, Any]]]:
     """Category -> node descriptors, JSON-ready, for `GET /nodes`.
 
     The canvas renders its palette entirely from this, which is what makes a new
     node appear in the UI without touching the frontend.
     """
     load_builtin_nodes()
-    groups: dict[str, list[dict[str, object]]] = {}
+    groups: dict[str, list[dict[str, Any]]] = {}
     for cls in sorted(_REGISTRY.values(), key=lambda c: (c.category, c.label)):
         groups.setdefault(cls.category, []).append(cls.descriptor().to_dict())
     return groups

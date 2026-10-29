@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Literal, get_args
+from typing import Any, Literal, cast, get_args
 
 from fresnel.errors import ParamError, SpecError
 
@@ -155,9 +155,12 @@ class ParamSpec:
             raise ParamError(f"{value!r} is not one of {list(self.choices)}")
 
         if self.type in _NUMERIC:
-            if self.min is not None and value < self.min:
+            # The isinstance guard above already proved this is int or float;
+            # mypy narrows `value` to `object` and cannot see it.
+            numeric = float(cast("float", value))
+            if self.min is not None and numeric < self.min:
                 raise ParamError(f"{value} is below minimum {self.min}")
-            if self.max is not None and value > self.max:
+            if self.max is not None and numeric > self.max:
                 raise ParamError(f"{value} is above maximum {self.max}")
 
     def resolve(self, value: Any) -> Any:
