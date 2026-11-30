@@ -400,6 +400,11 @@ Runs land in `.fresnel/` (override with `--home` or `FRESNEL_HOME`).
      as a node graph). `mockui/wsp.html` is the visual target. The worked example and the v0 plan
      (a CPU rank-1 edit of a planted fault in an arithmetic model, scored on a
      held-out split) are in ROADMAP Phase 9 under "Worked public example".
+   - **Agent harness built** (2026-12-01): profiles (`general` / `inspect` /
+     `planner`), markdown skills, evaluation, dataset download, and plugins
+     (agent-written nodes and `inspect_*` analyses, tested out of process,
+     installed only after approval). See `docs/agent.md`, `docs/plugins.md`,
+     ARCHITECTURE §14.13. Agent memory and sub-agents come later.
    - **Agent v0 is built** (2026-11-30): one agent, no sub-agents. Not yet tried
      against a real model; the first paid call is the user's.
    - **MCP is deferred** by the user's decision.

@@ -100,7 +100,7 @@ export const api = {
     config: () => request<AgentConfig>('/agent/config'),
     models: (provider: string) => request<AgentModel[]>(`/agent/models?provider=${encodeURIComponent(provider)}`),
     sessions: () => request<AgentSessionSummary[]>('/agent/sessions'),
-    create: (body: { autonomy?: Autonomy; provider?: string; model?: string }) =>
+    create: (body: { autonomy?: Autonomy; provider?: string; model?: string; profile?: string }) =>
       post<AgentSession>('/agent/sessions', body),
     get: (id: string) => request<AgentSession>(`/agent/sessions/${id}`),
     remove: (id: string) => request<void>(`/agent/sessions/${id}`, { method: 'DELETE' }),

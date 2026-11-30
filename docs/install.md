@@ -40,6 +40,24 @@ GPU box, install the wheel that matches your CUDA from pytorch.org first, then
 
 Check it: `pytest -q` (should all pass on CPU) and `fresnel nodes`.
 
+## If pip backtracks (downloads many versions of one package)
+
+The ranges in `pyproject.toml` / `requirements.txt` are minimums, so on a new
+machine pip may try many versions looking for a set that fits. Use the lock
+file instead: exact versions that pass the whole suite on Python 3.12.
+
+```bash
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -U pip
+pip install torch --index-url https://download.pytorch.org/whl/cu124   # or .../whl/cpu
+pip install -r requirements.lock
+pip install -e . --no-deps
+```
+
+Use Python 3.12 if you can. On an older Python, the newest releases don't
+install, and pip backtracks. A plain `pip install torch` on Linux also pulls
+about 3 GB of `nvidia-*` CUDA libraries; that is large, not broken.
+
 ## UI side
 
 ```bash

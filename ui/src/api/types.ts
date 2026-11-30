@@ -355,6 +355,8 @@ export interface AgentConfig {
   model?: string
   providers: AgentProviderInfo[]
   autonomy: Autonomy[]
+  profiles: { name: string; description: string; tools: string[] }[]
+  skills: { name: string; description: string; source: 'builtin' | 'user' }[]
   tools: { name: string; risk: 'read' | 'edit' | 'act'; description: string }[]
 }
 
@@ -376,6 +378,8 @@ export interface AgentSessionSummary {
   id: string
   title: string
   autonomy: Autonomy
+  /** Which agent: general | inspect | planner (fixed per session). */
+  profile: string
   status: 'idle' | 'running' | 'waiting' | 'error'
   provider: string
   model: string

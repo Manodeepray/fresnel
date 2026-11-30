@@ -118,7 +118,9 @@ print("@@RESULT@@" + json.dumps({"nodes": nodes, "inspect_functions": views, "pr
 """
 
 
-def _run(cmd: list[str], cwd: Path, extra_path: list[Path]) -> subprocess.CompletedProcess[str]:
+def _run(
+    cmd: list[str], cwd: Path, extra_path: list[Path]
+) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
         [*(str(p) for p in extra_path), env.get("PYTHONPATH", "")]
@@ -134,7 +136,9 @@ def _run(cmd: list[str], cwd: Path, extra_path: list[Path]) -> subprocess.Comple
             timeout=TEST_TIMEOUT,
         )
     except subprocess.TimeoutExpired as exc:
-        raise PluginError(f"timed out after {TEST_TIMEOUT}s: {' '.join(cmd[:4])}") from exc
+        raise PluginError(
+            f"timed out after {TEST_TIMEOUT}s: {' '.join(cmd[:4])}"
+        ) from exc
 
 
 def _tail(text: str, n: int = 3000) -> str:
@@ -173,7 +177,15 @@ def install(
             test_file = staging / f"test_{name}.py"
             test_file.write_text(test_code)
             tests = _run(
-                [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", test_file.name],
+                [
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    "-q",
+                    "-p",
+                    "no:cacheprovider",
+                    test_file.name,
+                ],
                 staging,
                 path,
             )

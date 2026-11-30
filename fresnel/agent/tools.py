@@ -106,7 +106,9 @@ def precheck(ws: Workspace, name: str, args: dict[str, Any]) -> None:
         raise ToolError(f"bad arguments for {name}: {exc}") from exc
 
 
-def tool(name: str, description: str, risk: Risk, **props: Any) -> Callable[..., Any]:
+def tool(
+    name: str, description: str, risk: Risk, /, **props: Any
+) -> Callable[..., Any]:
     """Register a tool. ``props`` are JSON-schema properties; a key ending in
     ``_`` is optional (the underscore is stripped)."""
 

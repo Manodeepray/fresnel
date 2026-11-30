@@ -43,9 +43,9 @@ call it (see `api/runs.py` → `fresnel/runtime/compare.py`).
 | `GET /compare/runs`, `/compare/diff?ids=a,b` | `api/runs.py:20`, `:26` | `fresnel.runtime.compare` (Runs tab) |
 | `PATCH /compare/runs/{id}/meta`, `DELETE /compare/runs/{id}` | `api/runs.py:44`, `:54` | `fresnel.runtime.meta`: tags/notes/archived; delete (409 while live) |
 | `GET /system/devices` | `api/system.py:16` | `fresnel.models.list_devices`: the server's CPU/CUDA/MPS devices |
-| `GET /agent/config` | `api/agent.py:87` | configured providers + default models (never keys), autonomy levels, tool list |
+| `GET /agent/config` | `api/agent.py:89` | configured providers + default models (never keys), autonomy levels, profiles (+ their tools), skills, tool list |
 | `GET /agent/models?provider=` | `api/agent.py:99` | model picker: provider's `/models` (OpenRouter/OpenAI) or Azure deployments from `.env`; 502 on provider error |
-| `GET/POST /agent/sessions` | `api/agent.py:110`, `:121` | `SessionStore`: `<home>/agent/<id>.json`; create takes `{autonomy, provider, model}` |
+| `GET/POST /agent/sessions` | `api/agent.py:124`, `:136` | `SessionStore`: `<home>/agent/<id>.json`; create takes `{autonomy, provider, model, profile}` |
 | `GET/PATCH/DELETE /agent/sessions/{id}` | `:128`, `:146`, `:133` | read (+`busy`); change autonomy/provider/model; delete (409 while working) |
 | `POST /agent/sessions/{id}/messages`, `/approval` | `:172`, `:190` | start the loop on a thread → 202; 409 if busy/waiting; 503 if no provider |
 | `WS /ws/agent/{id}?after=N` | `:200` | polls the session file every 0.4 s: new events + status (see `agent.md`) |

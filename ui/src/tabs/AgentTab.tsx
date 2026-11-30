@@ -32,6 +32,7 @@ export function AgentTab() {
   const [nextProvider, setNextProvider] = useState('')
   const [nextModel, setNextModel] = useState('')
   const [nextAutonomy, setNextAutonomy] = useState<Autonomy>('ask')
+  const [nextProfile, setNextProfile] = useState('general')
 
   const refreshSessions = useCallback(() => api.agent.sessions().then(setSessions).catch(() => {}), [])
 
@@ -98,7 +99,7 @@ export function AgentTab() {
     try {
       let s = session
       if (!s) {
-        s = await api.agent.create({ autonomy: nextAutonomy, provider: nextProvider, model: nextModel })
+        s = await api.agent.create({ autonomy: nextAutonomy, provider: nextProvider, model: nextModel, profile: nextProfile })
         setSession(s)
       }
       await api.agent.send(s.id, text, { graph_id: useGraphStore.getState().graphId })
@@ -165,6 +166,7 @@ export function AgentTab() {
             <div style={{ fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.title}</div>
             <div className="dim" style={{ fontSize: 9, display: 'flex', gap: 6 }}>
               <span>{s.status}</span>
+              {s.profile && s.profile !== 'general' && <span>{s.profile}</span>}
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.model}</span>
               <span
                 style={{ marginLeft: 'auto' }}
@@ -192,6 +194,25 @@ export function AgentTab() {
           <h2 className="serif" style={{ fontSize: 18, marginRight: 8 }}>
             {session?.title ?? 'Agent'}
           </h2>
+          {config?.profiles && (
+            <select
+              className="input"
+              value={session?.profile ?? nextProfile}
+              disabled={!!session}
+              title={
+                session
+                  ? 'the agent kind is fixed per session; start a new session to change it'
+                  : config.profiles.find((p) => p.name === nextProfile)?.description
+              }
+              onChange={(e) => setNextProfile(e.target.value)}
+            >
+              {config.profiles.map((p) => (
+                <option key={p.name} value={p.name} title={p.description}>
+                  {p.name} agent
+                </option>
+              ))}
+            </select>
+          )}
           {config && config.configured && (
             <ModelPicker config={config} provider={provider} model={model} onChange={configure} />
           )}
