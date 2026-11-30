@@ -245,7 +245,7 @@ export function AgentTab() {
             <div className="label" style={{ marginBottom: 4 }}>
               approval needed · {pending.name}
             </div>
-            <CallArgs name={pending.name} args={pending.arguments} />
+            <CallArgs name={String(pending.name)} args={pending.arguments ?? {}} />
             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
               <button className="btn primary" onClick={() => void answer(true)}>
                 approve
@@ -405,19 +405,19 @@ function EventRow({ e }: { e: AgentEvent }) {
     case 'user':
       return (
         <div style={{ alignSelf: 'flex-end', maxWidth: '75%', border: 'var(--border-l)', background: 'var(--accent-wash)', padding: '6px 10px', fontSize: 12, whiteSpace: 'pre-wrap' }}>
-          {e.data.text}
+          {asText(e.data.text)}
         </div>
       )
     case 'assistant':
-      return <div style={{ maxWidth: '85%', fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{e.data.text}</div>
+      return <div style={{ maxWidth: '85%', fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{asText(e.data.text)}</div>
     case 'tool_call':
       return (
         <details style={{ fontSize: 10 }}>
           <summary style={{ cursor: 'pointer' }}>
-            <span className="dim">→</span> <b>{e.data.name}</b> <Pill on={e.data.risk !== 'read'}>{e.data.risk}</Pill>
+            <span className="dim">→</span> <b>{asText(e.data.name)}</b> <Pill on={e.data.risk !== 'read'}>{e.data.risk}</Pill>
             {e.data.needs_approval && <span className="dim"> · waits for approval</span>}
           </summary>
-          <CallArgs name={e.data.name} args={e.data.arguments} />
+          <CallArgs name={String(e.data.name)} args={(e.data.arguments ?? {}) as Record<string, unknown>} />
         </details>
       )
     case 'tool_result': {
@@ -425,11 +425,11 @@ function EventRow({ e }: { e: AgentEvent }) {
       return (
         <details style={{ fontSize: 10 }}>
           <summary style={{ cursor: 'pointer', color: e.data.ok ? undefined : 'var(--h-bad)' }}>
-            <span className="dim">←</span> {e.data.name} {e.data.ok ? 'ok' : 'failed'}
-            {e.data.ok && e.data.name === 'edit_graph' && typeof r === 'object' && (
+            <span className="dim">←</span> {asText(e.data.name)} {e.data.ok ? 'ok' : 'failed'}
+            {e.data.ok && e.data.name === 'edit_graph' && r !== null && typeof r === 'object' && (
               <>
                 {' '}
-                · {String(r.nodes)} nodes · {(r.problems as unknown[]).length} problems{' '}
+                · {String(r.nodes)} nodes · {Array.isArray(r.problems) ? r.problems.length : 0} problems{' '}
                 <a
                   href="#"
                   onClick={(ev) => {
@@ -442,7 +442,7 @@ function EventRow({ e }: { e: AgentEvent }) {
                 </a>
               </>
             )}
-            {e.data.ok && e.data.name === 'launch_run' && typeof r === 'object' && (
+            {e.data.ok && e.data.name === 'launch_run' && r !== null && typeof r === 'object' && (
               <>
                 {' '}
                 · run {String(r.run_id)}{' '}
@@ -467,14 +467,14 @@ function EventRow({ e }: { e: AgentEvent }) {
     case 'approval':
       return (
         <div className="dim" style={{ fontSize: 10 }}>
-          you {e.data.approved ? 'approved' : 'rejected'} {e.data.name}
-          {e.data.note ? ` — "${e.data.note}"` : ''}
+          you {e.data.approved ? 'approved' : 'rejected'} {asText(e.data.name)}
+          {e.data.note ? ` — "${asText(e.data.note)}"` : ''}
         </div>
       )
     case 'error':
-      return <div style={{ color: 'var(--h-bad)', fontSize: 11, whiteSpace: 'pre-wrap' }}>{e.data.text}</div>
+      return <div style={{ color: 'var(--h-bad)', fontSize: 11, whiteSpace: 'pre-wrap' }}>{asText(e.data.text)}</div>
     default:
-      return <div className="dim" style={{ fontSize: 10 }}>{e.data.text}</div>
+      return <div className="dim" style={{ fontSize: 10 }}>{asText(e.data.text)}</div>
   }
 }
 
@@ -515,6 +515,15 @@ function describeOp(op: Record<string, unknown>): string {
     default:
       return JSON.stringify(op)
   }
+}
+
+/** Anything as display text: a provider may send content as a list of parts. */
+function asText(v: unknown): string {
+  if (v == null) return ''
+  if (typeof v === 'string') return v
+  if (Array.isArray(v)) return v.map((p) => (p && typeof p === 'object' && 'text' in p ? asText((p as { text: unknown }).text) : asText(p))).join('')
+  if (typeof v === 'object') return JSON.stringify(v)
+  return String(v)
 }
 
 function lastSeq(events: AgentEvent[] | undefined): number {

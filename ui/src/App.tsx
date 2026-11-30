@@ -19,6 +19,7 @@ import { RunPanel } from '@/components/RunPanel'
 import { useNavStore } from '@/store/useNavStore'
 import { useGraphStore } from '@/store/useGraphStore'
 import { TABS } from '@/tabs/registry'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { isLive, useRunStore } from '@/store/useRunStore'
 
 type RightTab = 'inspector' | 'run'
@@ -282,7 +283,9 @@ export function App() {
         const Page = t.component!
         return (
           <main key={t.id} style={{ flex: 1, minHeight: 0 }}>
-            <Page />
+            <ErrorBoundary key={t.id} name={t.label}>
+              <Page />
+            </ErrorBoundary>
           </main>
         )
       })}
