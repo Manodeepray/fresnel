@@ -1,7 +1,7 @@
 """Harness tools: evaluation, the Inspector views, datasets, plugins and skills.
 
 Same rule as `tools.py`: every tool is a thin call into a public FRESNEL
-function (`runtime.evaluation`, `fresnel.inspector`, `runtime.datasets`,
+function (`runtime.evaluation`, `fresnel.inspector`, `runtime.datasets`, `runtime.hfmodels`,
 `runtime.plugins`, `agent.skills`), never logic of its own. Importing this
 module registers the tools into the shared `TOOLS` table.
 
@@ -249,6 +249,67 @@ def download_dataset(
         raise ToolError(f"download failed: {exc}") from exc
 
 
+# -- models (Hugging Face Hub) ---------------------------------------------------
+
+
+@tool(
+    "list_models",
+    "Downloaded Hugging Face models (repo, local path, size) and whether HF_TOKEN is set.",
+    "read",
+)
+def list_models(ws: Workspace) -> dict[str, Any]:
+    from fresnel.agent.providers import load_env
+    from fresnel.runtime.hfmodels import hf_token
+    from fresnel.runtime.hfmodels import list_models as ls
+
+    load_env()
+    return {"models": ls(ws.home), "hf_token_set": hf_token() is not None}
+
+
+def _check_model(
+    ws: Workspace, repo: str, revision: str = "main", max_mb: int = 2048
+) -> None:
+    from fresnel.runtime.hfmodels import MAX_MB, ModelDownloadError, _check_repo
+
+    try:
+        _check_repo(repo, revision or "main")
+    except ModelDownloadError as exc:
+        raise ToolError(str(exc)) from exc
+    if not 1 <= int(max_mb) <= MAX_MB:
+        raise ToolError(f"max_mb must be 1-{MAX_MB}")
+
+
+@tool(
+    "download_model",
+    "Download a Hugging Face model repo (config, tokenizer, safetensors weights) to "
+    "<home>/models/<org>__<name>/, using HF_TOKEN from .env for gated/private repos. "
+    "Size is checked before downloading (default cap 2048 MB, max 4096).",
+    "act",
+    repo=_str("Hub repo id, e.g. openai-community/gpt2"),
+    revision_=_str("Branch, tag or commit (default main)"),
+    max_mb_=_int("Size cap in MB (default 2048, max 4096)"),
+)
+def download_model(
+    ws: Workspace, repo: str, revision: str = "main", max_mb: int = 2048
+) -> dict[str, Any]:
+    from fresnel.agent.providers import load_env
+    from fresnel.runtime.hfmodels import download
+
+    _check_model(ws, repo, revision, max_mb)
+    load_env()  # HF_TOKEN from .env
+    try:
+        out: dict[str, Any] = _guard(
+            download,
+            repo,
+            revision=revision or "main",
+            max_mb=int(max_mb),
+            home=ws.home,
+        )
+        return out
+    except OSError as exc:  # network errors
+        raise ToolError(f"download failed: {exc}") from exc
+
+
 # -- plugins -------------------------------------------------------------------
 
 
@@ -294,5 +355,135 @@ def write_node(ws: Workspace, name: str, code: str, test_code: str) -> dict[str,
     return _guard(install, name, code, test_code, home=ws.home)  # type: ignore[no-any-return]
 
 
+# -- weight-space programming --------------------------------------------------
+
+
+def _check_edit(ws: Workspace, base: str, code: str, **_: Any) -> None:
+    try:
+        compile(code, "<edit program>", "exec")
+    except SyntaxError as exc:
+        raise ToolError(f"program has a syntax error: {exc}") from exc
+    if "def edit" not in code:
+        raise ToolError("the program must define `def edit(ctx)`")
+    if not base.startswith("run:"):
+        raise ToolError("base must be a checkpoint ref, run:<id>[/<tag>]")
+
+
+def _trim_edit(rec: dict[str, Any]) -> dict[str, Any]:
+    """Scores and stats for the model, not every held-out row."""
+    out = {k: v for k, v in rec.items() if k not in ("program",)}
+    held = dict(out.get("heldout") or {})
+    rows = held.pop("rows", [])
+    held["examples_changed"] = [r for r in rows if r["base"] != r["edited"]][:8]
+    out["heldout"] = held
+    w = dict(out.get("weights") or {})
+    w.pop("heatmap", None)
+    out["weights"] = w
+    return out
+
+
+@tool(
+    "weight_edit_template",
+    "A starter edit program (def edit(ctx)) with the ctx API documented at the top. "
+    "Load the weight-edit skill first.",
+    "read",
+    goal_=_str("What the edit should achieve, for the docstring"),
+    layer_=_int("Layer the starter recipe edits"),
+)
+def weight_edit_template(ws: Workspace, goal: str = "", layer: int = 1) -> str:
+    from fresnel.runtime.wsp import template
+
+    return template(goal or "remove a failure mode", layer)
+
+
+@tool(
+    "run_weight_edit",
+    "Run an edit program against a checkpoint: out of process, on a copy, under a "
+    "forward-pass budget. Returns notes, ΔW stats and the held-out score "
+    "(base vs edited). The base is never modified. Failures come back as results.",
+    "act",
+    base=_str("Checkpoint ref to edit, run:<id>[/<tag>]"),
+    code=_str("Python source defining def edit(ctx)"),
+    goal_=_str("One line: what this attempt is for"),
+    budget_=_int("Forward-pass budget (default 4096)"),
+    parent_=_str("The edit id this attempt revises, if any"),
+)
+def run_weight_edit(
+    ws: Workspace,
+    base: str,
+    code: str,
+    goal: str = "",
+    budget: int = 4096,
+    parent: str = "",
+) -> dict[str, Any]:
+    from fresnel.runtime.wsp import run_program
+
+    rec = _guard(
+        run_program,
+        base,
+        code,
+        goal=goal,
+        budget=int(budget),
+        parent=parent or None,
+        home=ws.home,
+    )
+    return _trim_edit(rec)
+
+
+@tool(
+    "list_weight_edits",
+    "Every weight-edit attempt: base, goal, ok, held-out score.",
+    "read",
+)
+def list_weight_edits(ws: Workspace) -> list[dict[str, Any]]:
+    from fresnel.runtime.wsp import list_edits
+
+    return [
+        {
+            "id": e["id"],
+            "base": e["base"],
+            "goal": e.get("goal", ""),
+            "ok": e["ok"],
+            "state": e.get("state"),
+            "parent": e.get("parent"),
+            "base_accuracy": e["heldout"].get("base_accuracy"),
+            "edited_accuracy": e["heldout"].get("edited_accuracy"),
+            "error": (e.get("result") or {}).get("error"),
+        }
+        for e in list_edits(ws.home)
+    ]
+
+
+@tool(
+    "read_weight_edit",
+    "One attempt in full: its program source, notes, report, ΔW stats, held-out score.",
+    "read",
+    id=_str("Edit id, wsp-<hex8>"),
+)
+def read_weight_edit(ws: Workspace, id: str) -> dict[str, Any]:
+    from fresnel.runtime.wsp import read_edit
+
+    rec = _guard(read_edit, id, ws.home)
+    out = _trim_edit(rec)
+    out["program"] = rec["program"]
+    return out
+
+
+@tool(
+    "compare_weight_edit",
+    "Base vs edited on one prompt: how far each layer's residual stream moved per "
+    "token, and each position's top next token under both.",
+    "read",
+    id=_str("Edit id"),
+    text=_str("Prompt"),
+)
+def compare_weight_edit(ws: Workspace, id: str, text: str) -> dict[str, Any]:
+    from fresnel.runtime.wsp import compare
+
+    return _guard(compare, id, text, "cpu", ws.home)  # type: ignore[no-any-return]
+
+
+PRECHECKS["run_weight_edit"] = _check_edit
 PRECHECKS["download_dataset"] = _check_download
 PRECHECKS["write_node"] = _check_plugin
+PRECHECKS["download_model"] = _check_model

@@ -2,13 +2,11 @@
 
 ## What it is
 
-**Weight-space** exists in the tab strip as a placeholder
-(`ui/src/tabs/Placeholders.tsx`). It says what the tab will be and which
-ROADMAP phase builds it. (Agent was promoted on 2026-11-30; see `agent.md`.)
-
-- **Weight-space** (Phase 9): edit weights directly, with no training. Takes a
-  direction from Inspector view 4 or a location from view 3 and applies a
-  rank-1 edit, as a node graph. Inspector view 5's ΔW stats are how you'll check an edit.
+No tab is a placeholder any more. **Weight-space** was the last one; it was
+built on 2026-12-01 (`ui/src/tabs/WeightSpaceTab.tsx`, see `weight-space.md`)
+and `ui/src/tabs/Placeholders.tsx` was deleted. `Placeholder` in
+`ui/src/components/ui.tsx` and `TabDef.placeholder` remain for the next tab that
+should appear before it is built.
 
 ## Why placeholders
 

@@ -29,6 +29,8 @@ Read top to bottom the first time; each doc assumes the ones above it.
 | 11 | [placeholder-tabs.md](placeholder-tabs.md) | Weight-space tab (placeholder) and how to add a tab |
 | 13 | [agent.md](agent.md) | Agent tab: tools, autonomy levels, the loop, sessions, providers (OpenRouter / OpenAI / Azure) the model picker, profiles (general / inspect / planner) and skills |
 | 14 | [plugins.md](plugins.md) | Plugins: new nodes and `inspect_*` analyses in `<home>/plugins/`, tested out of process before install |
+| 15 | [downloads.md](downloads.md) | Datasets and Hugging Face models: `fresnel download …` by hand, `download_*` agent tools, `HF_TOKEN` |
+| 16 | [weight-space.md](weight-space.md) | Weight-space programming: edit programs (`def edit(ctx)`) run out of process under a budget, ΔW, held-out score, the tab, the `weight-space` agent |
 | 12 | [device.md](device.md) | Per-node device (`cpu`, `cuda:N`, `inherit`, …), the server device list, Inspector device |
 
 ## Quick start

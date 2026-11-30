@@ -57,6 +57,7 @@ READ_ONLY = (
     "list_checkpoints",
     "evaluate_checkpoint",
     "list_datasets",
+    "list_models",
     "list_plugins",
     "load_skill",
     "read_node_source",
@@ -123,8 +124,31 @@ register_profile(
             "tools, state findings with the numbers behind them, and when an analysis "
             "is missing, write it as a plugin inspect_* function (write-node skill)."
         ),
-        tools=(*READ_ONLY, *INSPECT, "write_node"),
-        skills=("inspect-checkpoint", "write-node"),
+        tools=(*READ_ONLY, *INSPECT, "write_node", "download_model"),
+        skills=("inspect-checkpoint", "write-node", "add-model"),
+    )
+)
+WEIGHT_SPACE = (
+    "weight_edit_template",
+    "run_weight_edit",
+    "list_weight_edits",
+    "read_weight_edit",
+    "compare_weight_edit",
+)
+register_profile(
+    Profile(
+        name="weight-space",
+        description="Changes a model by writing weight-edit programs, no training.",
+        role=(
+            "the weight-space programmer. Reach the user's goal by editing weights "
+            "directly: inspect to form a hypothesis, write an edit program, run it, "
+            "read the held-out score and the ΔW, and revise. You choose the method; "
+            "the fresnel.wsp primitives are a toolbox, not a rule. Missing a primitive? "
+            "Write it into the program, or as a plugin. Report what you tried, what moved "
+            "the held-out score, and which attempt you recommend accepting."
+        ),
+        tools=(*READ_ONLY, *INSPECT, *WEIGHT_SPACE, "write_node"),
+        skills=("weight-edit", "inspect-checkpoint", "write-node"),
     )
 )
 register_profile(

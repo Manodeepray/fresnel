@@ -104,6 +104,7 @@ tools it may use + the skills listed in its prompt. Its `system_prompt`
 | `general` | all | build, train, watch, evaluate, inspect, add datasets/nodes |
 | `inspect` | read-only + `inspect_*` + `write_node` | explain a checkpoint; add a missing analysis as a plugin |
 | `planner` | read-only | write a numbered experiment plan; changes nothing |
+| `weight-space` | read-only + `inspect_*` + `weight_edit_template`, `run_weight_edit` (act), `list/read/compare_weight_edit` + `write_node` | change a model by writing and iterating edit programs, judged on held-out data (skill `weight-edit`, `weight-space.md`). The Weight-space tab's "ask the agent" opens a session with this profile and a drafted request |
 
 Autonomy still applies on top: a planner in `auto` still can't launch, since it
 has no act tools. A new agent kind is one `register_profile(Profile(...))` call.
@@ -112,7 +113,7 @@ has no act tools. A new agent kind is one `register_profile(Profile(...))` call.
 
 A skill is a markdown playbook with `name` / `description` frontmatter
 (`parse`, `skills.py:35`). Built-ins: `train-and-evaluate`, `build-graph`,
-`inspect-checkpoint`, `add-dataset`, `write-node`. Files in `<home>/skills/`
+`inspect-checkpoint`, `add-dataset`, `add-model`, `write-node`. Files in `<home>/skills/`
 add to or override them (`all_skills`, `:53`). Only the catalog goes in the
 prompt (`catalog`, `:67`); the agent reads a body with `load_skill`, so ten
 skills cost ten lines of prompt, not ten pages.
@@ -125,11 +126,13 @@ Imported by `profiles.py`, they register into the same `TOOLS` table:
   `evaluate_checkpoint` (`:91`, calls `runtime/evaluation.py`: val loss,
   held-out and train accuracy, sample answers), `inspect_lens` / `_attention` /
   `_patching` / `_direction` / `_weights` (trimmed: no raw matrices),
-  `inspect_plugin` (`:195`), `list_datasets`, `list_plugins`.
+  `inspect_plugin` (`:195`), `list_datasets`, `list_models` (`:260`), `list_plugins`.
 - **act (always ask):** `download_dataset` (`:240`, `runtime/datasets.py`: http(s)
   or `hf:<repo>[:<config>]` to `<home>/datasets/<name>.txt`, 50 MB cap; `hf:`
   needs `pip install datasets`) and `write_node` (`:290`, `runtime/plugins.install`;
-  see `plugins.md`). Both have prechecks that fail bad arguments before you are
+  see `plugins.md`), and `download_model` (`:291`, `runtime/hfmodels.py`: a
+  Hub repo to `<home>/models/<org>__<name>/`, `HF_TOKEN` from `.env`, size
+  checked first; see `downloads.md`). All three have prechecks that fail bad arguments before you are
   asked to approve.
 
 Checkpoint refs are always `run:<id>[/<tag>]`; raw paths are refused

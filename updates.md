@@ -5,6 +5,36 @@
 
 ---
 
+## Session: 2026-12-01 (cont. 13) — Weight-space programming v0 + Phase 4c added (Claude wrote all code)
+### Context
+User: "letswork on weight space programming tab and fininnsh it as well". Mid-build
+the user corrected the design: the agent must write the edit program itself
+("how can u hard code"). Rebuilt as a harness for agent/user-written programs,
+with the rank-1 contrast recipe demoted to a starter template. Then the user
+asked to add a basic benchmark pipeline as a roadmap phase (Phase 4c).
+Earlier in this session (before compaction): downloads docs/CLI, plugin
+palette dropdowns, saved agent nodes, NodeEditor modal.
+### Files Read
+`ROADMAP.md` (Phase 9 plan), `mockui/wsp.html` (visual target), `fresnel/lib/inspector/model.py`,
+`fresnel/lib/objectives.py` (`sample`, `_logits`), `fresnel/runtime/checkpoints.py`, `compare.py`,
+`fresnel/agent/{lab_tools,profiles,tools}.py`, `ui/src/components/ui.tsx`, `ui/src/tabs/registry.ts`, docs index/api/agent.
+### Files Created / Edited
+- `fresnel/lib/wsp.py` (new): toolbox — `Budget`, `capture`, `contrast_direction`, `score_columns`, `rank1_delta`, `apply_deltas`, `contrast_rank1`, `projection_trace`, `heldout_eval`, `save_edited`. `fresnel/wsp.py` façade.
+- `fresnel/runtime/wsp_worker.py` (new): out-of-process runner, `Ctx` API, metering pre-hooks, `result.json`.
+- `fresnel/runtime/wsp.py` (new): `run_program`, template, ΔW diff + heatmap, held-out scoring, list/read/accept/discard, `compare`.
+- `api/wsp.py` (new) + mount in `api/main.py`.
+- `fresnel/lib/inspector/model.py`: `write_modules(layer)`.
+- `fresnel/agent/lab_tools.py`: 5 weight-edit tools + precheck; `profiles.py`: `weight-space` profile; `skills/weight-edit.md` (new).
+- UI: `tabs/WeightSpaceTab.tsx` (new), `registry.ts`, deleted `tabs/Placeholders.tsx`; `api/{types,client}.ts`; `useNavStore` `agent` intent + `AgentTab` handoff.
+- `tests/test_wsp.py` (new, 10 tests).
+- Docs: `docs/weight-space.md` (new), `docs/README.md`, `api.md`, `agent.md`, `placeholder-tabs.md`.
+- `ARCHITECTURE.md` §14.14 (WSP contract, flagged). `ROADMAP.md`: Phase 9 status, new **Phase 4c benchmarks**. `CLAUDE.md` scope line + §8. `TODO.md`.
+### Key Decisions Made This Session
+- WSP method is never fixed in FRESNEL; FRESNEL owns budget, isolation, held-out scoring, exact ΔW, storage.
+- Attempts are ordinary run dirs (`wsp-<hex8>`), so Runs/lineage/Inspector work unchanged.
+- Phase 4c wraps lm-evaluation-harness for standard benchmarks; the AI-assisted part is a tested `to_record(row)` mapper. This replaces "eval/benchmark harness" in the v1 out-of-scope list (user's call).
+- Verified: ruff, mypy (93 files), `pytest -m "not slow"` green, `npm run build` green. Live smoke on a copy of the existing SFT run: template ran in 0.04 s, but that base gets ~1% right, so there was nothing to contrast (no edit) — WSP needs a better-trained base to show anything.
+
 ## Session: 2026-12-01 (cont. 12) — "W is not a function" in the Agent tab (Claude wrote all code)
 ### Context
 On the server, a new Agent session showed the ErrorBoundary with "W is not a

@@ -16,6 +16,9 @@ the first researcher on a cluster with no browser would be stuck.
     fresnel logs <run_id> -f
     fresnel eject <run_id>             # the script that actually ran
     fresnel serve [--host H --port P]  # API + built UI in one process
+    fresnel download dataset <url|hf:repo> <name>   # -> <home>/datasets/<name>.txt
+    fresnel download model <org/name>  # -> <home>/models/<org>__<name>/ (HF_TOKEN)
+    fresnel datasets | models          # what is on disk
 """
 
 from __future__ import annotations
@@ -122,6 +125,28 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Require this token. Generated automatically when --host is not loopback.",
     )
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("download", help="Download a dataset or a Hugging Face model")
+    dl = p.add_subparsers(dest="kind", required=True)
+    q = dl.add_parser(
+        "dataset", help="Plain-text URL or hf:<repo>[:<config>] -> datasets/<name>.txt"
+    )
+    q.add_argument("source", help="https URL or hf:<repo>[:<config>]")
+    q.add_argument("name", help="Short name for the file")
+    q.add_argument("--split", default="train", help="HF split (default train)")
+    q.add_argument("--column", default="text", help="HF text column (default text)")
+    q.add_argument("--max-mb", type=int, default=50, help="Size cap (max 50)")
+    q.set_defaults(func=cmd_download_dataset)
+    q = dl.add_parser("model", help="Hugging Face model repo -> models/<org>__<name>/")
+    q.add_argument("repo", help="e.g. openai-community/gpt2")
+    q.add_argument("--revision", default="main", help="Branch, tag or commit")
+    q.add_argument("--max-mb", type=int, default=2048, help="Size cap (max 4096)")
+    q.set_defaults(func=cmd_download_model)
+
+    p = sub.add_parser("datasets", help="List downloaded datasets")
+    p.set_defaults(func=cmd_datasets)
+    p = sub.add_parser("models", help="List downloaded Hugging Face models")
+    p.set_defaults(func=cmd_models)
 
     return parser
 
@@ -314,6 +339,71 @@ def _tail(
                     time.sleep(0.2)
         except KeyboardInterrupt:
             print()
+
+
+def _load_env() -> None:
+    """Read .env (HF_TOKEN) the same way the server does; optional dependency."""
+    try:
+        from fresnel.agent.providers import load_env
+    except ImportError:
+        return
+    load_env()
+
+
+def cmd_download_dataset(args: argparse.Namespace) -> int:
+    from fresnel.runtime.datasets import download
+
+    _load_env()
+    out = download(
+        args.source,
+        args.name,
+        split=args.split,
+        column=args.column,
+        max_mb=args.max_mb,
+        home=args.home,
+    )
+    print(
+        f"{out['path']}  ({out['bytes']:,} bytes, {out['distinct_chars']} distinct chars)"
+    )
+    print("use it as the `path` param of a data.char_dataset node")
+    return 0
+
+
+def cmd_download_model(args: argparse.Namespace) -> int:
+    from fresnel.runtime.hfmodels import download
+
+    _load_env()
+    print(f"downloading {args.repo}@{args.revision} ...", file=sys.stderr)
+    out = download(
+        args.repo, revision=args.revision, max_mb=args.max_mb, home=args.home
+    )
+    auth = "with HF_TOKEN" if out["authenticated"] else "anonymously"
+    print(
+        f"{out['path']}  ({out['bytes'] / 2**20:.0f} MB, {len(out['files'])} files, {auth})"
+    )
+    return 0
+
+
+def cmd_datasets(args: argparse.Namespace) -> int:
+    from fresnel.runtime.datasets import list_datasets
+
+    rows = list_datasets(args.home)
+    for d in rows:
+        print(f"{d['name']:<24} {d['bytes']:>12,}  {d['path']}")
+    if not rows:
+        print("no datasets yet: fresnel download dataset <url|hf:repo> <name>")
+    return 0
+
+
+def cmd_models(args: argparse.Namespace) -> int:
+    from fresnel.runtime.hfmodels import list_models
+
+    rows = list_models(args.home)
+    for m in rows:
+        print(f"{m['repo']:<40} {m['bytes'] / 2**20:>8.0f} MB  {m['path']}")
+    if not rows:
+        print("no models yet: fresnel download model <org/name>")
+    return 0
 
 
 def cmd_serve(args: argparse.Namespace) -> int:

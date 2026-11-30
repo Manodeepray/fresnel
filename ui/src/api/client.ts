@@ -7,6 +7,11 @@
  */
 
 import type {
+  PluginInfo,
+  PluginInstallResult,
+  PluginSource,
+  WspCompare,
+  WspEdit,
   AgentConfig,
   AgentModel,
   AgentSession,
@@ -94,6 +99,35 @@ export const api = {
 
   /** The palette. Everything the canvas knows about nodes comes from here. */
   nodes: () => request<Palette>('/nodes'),
+
+  /**
+   * Plugins: nodes written by the agent or by hand (docs/plugins.md). Install
+   * runs the code's checks and test out of process before loading it.
+   */
+  plugins: {
+    list: () => request<PluginInfo[]>('/plugins'),
+    get: (name: string) => request<PluginSource>(`/plugins/${encodeURIComponent(name)}`),
+    template: (name: string) => request<PluginSource>(`/plugins/template?name=${encodeURIComponent(name)}`),
+    install: (body: PluginSource) => post<PluginInstallResult>('/plugins', body),
+    remove: (name: string) =>
+      request<{ removed: string; nodes: string[] }>(`/plugins/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  },
+
+  /** Weight-space programming (docs/weight-space.md): run, read, keep or discard edit programs. */
+  wsp: {
+    template: (goal = '', layer = 1) =>
+      request<{ code: string }>(`/wsp/template?goal=${encodeURIComponent(goal || 'remove a failure mode')}&layer=${layer}`),
+    list: () => request<WspEdit[]>('/wsp/edits'),
+    get: (id: string) => request<WspEdit>(`/wsp/edits/${encodeURIComponent(id)}`),
+    run: (body: { base: string; code: string; goal?: string; budget?: number; n_eval?: number; parent?: string | null }) =>
+      post<WspEdit>('/wsp/edits', { device: inspectorDevice.current, ...body }),
+    compare: (id: string, text: string) =>
+      ipost<WspCompare>(`/wsp/edits/${encodeURIComponent(id)}/compare`, { text }),
+    setState: (id: string, state: 'accepted' | 'draft') =>
+      request<WspEdit>(`/wsp/edits/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ state }) }),
+    discard: (id: string) =>
+      request<{ discarded: string }>(`/wsp/edits/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  },
 
   /** In-app agent (docs/agent.md). The loop runs server-side; follow it with `openAgentStream`. */
   agent: {

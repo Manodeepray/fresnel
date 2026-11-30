@@ -14,6 +14,7 @@ torch>=2.2
 numpy>=1.26
 transformers>=4.44        # Hugging Face models (GPT-2 etc.) in the Inspector
 datasets>=3.0             # hf:<repo> sources for the agent's download_dataset
+huggingface_hub>=0.23    # fresnel download model / the agent's download_model (HF_TOKEN)
 
 # metrics storage
 duckdb>=1.0

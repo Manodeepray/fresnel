@@ -26,13 +26,15 @@ export function AgentTab() {
   const [sessions, setSessions] = useState<AgentSessionSummary[]>([])
   const [session, setSession] = useState<AgentSession | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
+  // Another tab can hand over a drafted request (e.g. Weight-space → "ask the agent").
+  const [handoff] = useState(() => useNavStore.getState().take('agent'))
+  const [draft, setDraft] = useState(handoff?.prompt ?? '')
   const [note, setNote] = useState('')
   // Defaults for the *next* new session, before one exists.
   const [nextProvider, setNextProvider] = useState('')
   const [nextModel, setNextModel] = useState('')
   const [nextAutonomy, setNextAutonomy] = useState<Autonomy>('ask')
-  const [nextProfile, setNextProfile] = useState('general')
+  const [nextProfile, setNextProfile] = useState(handoff?.profile ?? 'general')
 
   const refreshSessions = useCallback(() => api.agent.sessions().then(setSessions).catch(() => {}), [])
 

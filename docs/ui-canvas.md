@@ -103,5 +103,15 @@ observers. The layout counts as an unsaved move, so Save writes the positions.
   `go(tab, intent)` switches tabs and leaves a one-shot intent (`checkpoint`,
   `runId`) that the target tab `take`s on mount, so tabs never import each other.
 
+## Added 2026-12-01: drop-down palette, my nodes, node editor
+
+- Palette categories are drop-downs (`ui/src/components/Palette.tsx`), closed
+  by default; which ones are open is kept in `localStorage`
+  (`fresnel.palette.open`). Typing a search opens every matching category.
+- Plugin nodes (agent-written or yours) are tagged and grouped under **my
+  nodes**. The palette reloads when the Canvas tab comes back into view, so a
+  node the agent just installed shows up; `↻` reloads by hand.
+- `+ new` opens the node editor (`NodeEditor.tsx`, see `plugins.md`).
+
 ## Your notes
 

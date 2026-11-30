@@ -621,3 +621,16 @@ graph or node breaks. Details are in `docs/`.
      playbooks, built-in + `<home>/skills/`), profiles (role + tool subset + skills;
      `general`, `inspect`, `planner`), and tools for all of the above. Downloads and
      plugin installs are `act` (always ask). See `docs/plugins.md`, `docs/agent.md`.
+14. **Weight-space programming** (2026-12-01), flagged as a contract change.
+   An edit is a **program** (`def edit(ctx)`), written by the agent or a person,
+   not a fixed method. `runtime/wsp.run_program` runs it out of process
+   (`python -m fresnel.runtime.wsp_worker`) on a copy of the base, under a
+   forward-pass budget enforced by forward pre-hooks and a wall-clock timeout,
+   with training-split examples only. The parent recovers ΔW by diffing state
+   dicts and scores base vs edited on the held-out split. Each attempt is a run
+   dir `<home>/runs/wsp-<hex8>/` (`status.json` `kind: wsp_edit`,
+   `checkpoints/edited.pt` in the base's checkpoint format, a synthetic
+   `graph.json` naming the base so lineage works, `wsp/{program.py, job.json,
+   result.json, edit.json, delta.pt}`), loadable as `run:wsp-<hex8>/edited`.
+   Primitives live in `fresnel.wsp` (façade over `lib/wsp.py`). API: `/wsp/*`.
+   The `wsp.*` canvas nodes are deferred. See `docs/weight-space.md`.
