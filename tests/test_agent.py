@@ -551,3 +551,19 @@ def test_azure_internal_endpoints_kept(endpoint: str, base: str) -> None:
         cfg.chat_url()
         == f"{base}/openai/deployments/dep/chat/completions?api-version=v1"
     )
+
+
+def test_reply_content_as_parts_becomes_text() -> None:
+    body = {
+        "choices": [
+            {
+                "message": {
+                    "content": [
+                        {"type": "text", "text": "hello "},
+                        {"type": "text", "text": "there"},
+                    ]
+                }
+            }
+        ]
+    }
+    assert parse_reply(body).text == "hello there"

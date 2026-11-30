@@ -390,6 +390,20 @@ class OpenAICompatible:
         return parse_reply(response.json())
 
 
+def content_text(content: Any) -> str:
+    """Message content as plain text. Some deployments (Azure, newer API
+    versions) send a list of parts (`[{"type": "text", "text": ...}]`)."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            str(p.get("text") or "") if isinstance(p, dict) else str(p) for p in content
+        )
+    return str(content)
+
+
 def parse_reply(data: dict[str, Any]) -> Reply:
     """A ``/chat/completions`` response body as a ``Reply``."""
     if "error" in data:
@@ -417,7 +431,7 @@ def parse_reply(data: dict[str, Any]) -> Reply:
             )
         )
     return Reply(
-        text=message.get("content") or "",
+        text=content_text(message.get("content")),
         tool_calls=calls,
         usage=data.get("usage") or {},
     )
