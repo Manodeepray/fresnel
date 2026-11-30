@@ -156,6 +156,12 @@ class NanoGPTAdapter:
         block: Any = self.model.blocks[layer]  # type: ignore[index]
         return {"attn_out": block.attn.proj.weight, "mlp_out": block.mlp.proj.weight}
 
+    def write_modules(self, layer: int) -> dict[str, nn.Linear]:
+        """The modules behind `write_matrices`: weight-space edits change these,
+        and a pre-hook on them captures each column's activation (its input)."""
+        block: Any = self.model.blocks[layer]  # type: ignore[index]
+        return {"attn_out": block.attn.proj, "mlp_out": block.mlp.proj}
+
     def named_matrices(self) -> list[tuple[str, int, torch.Tensor]]:
         """Every 2-D weight with its layer index (-1 for embeddings), for weight stats."""
         out: list[tuple[str, int, torch.Tensor]] = []

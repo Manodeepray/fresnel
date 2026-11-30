@@ -14,6 +14,8 @@ export interface NavIntent {
   checkpoint?: string
   /** Training: show this run. */
   runId?: string
+  /** Agent: start a new session with this profile and a drafted message. */
+  agent?: { profile: string; prompt: string }
 }
 
 interface NavState {

@@ -267,3 +267,56 @@ def test_act_tool_prechecks(home: Path) -> None:
     with pytest.raises(ToolError, match="test_code"):
         precheck(ws, "write_node", {"name": "ok_name", "code": "x=1", "test_code": ""})
     assert TOOLS["download_dataset"].risk == "act" and TOOLS["write_node"].risk == "act"
+
+
+def test_plugin_template_installs_and_removes(
+    home: Path, clean_plugins: Any, tmp_path: Path
+) -> None:
+    """The human starter template passes the same checks the agent's code must."""
+    t = plugins.template("repeat_text")
+    out = plugins.install(
+        "repeat_text", t["code"], t["test_code"], home=home, author="user"
+    )
+    assert out["nodes"] == ["plugin.repeat_text"]
+    listed = {p["name"]: p for p in plugins.list_plugins(home)}
+    assert listed["repeat_text"]["author"] == "user"
+    assert listed["repeat_text"]["inspect_functions"] == ["inspect_resid_norms"]
+    src = plugins.read_plugin("repeat_text", home)
+    assert "def repeat_text" in src["code"] and "def test_" in src["test_code"]
+    # Reinstall with the node renamed: the old type leaves the registry.
+    renamed = t["code"].replace('"plugin.repeat_text"', '"plugin.repeat_text2"')
+    plugins.install("repeat_text", renamed, home=home)
+    assert registry.has_node("plugin.repeat_text2")
+    assert not registry.has_node("plugin.repeat_text")
+    gone = plugins.remove("repeat_text", home)
+    assert gone["nodes"] == ["plugin.repeat_text2"]
+    assert not registry.has_node("plugin.repeat_text2")
+    with pytest.raises(plugins.PluginError, match="no plugin"):
+        plugins.read_plugin("repeat_text", home)
+    with pytest.raises(plugins.PluginError):
+        plugins.template("Bad-Name")
+
+
+def test_plugins_api(home: Path, clean_plugins: Any) -> None:
+    from fastapi.testclient import TestClient
+
+    from api.main import app
+
+    c = TestClient(app)
+    t = c.get("/plugins/template", params={"name": "repeat_api"}).json()
+    r = c.post(
+        "/plugins",
+        json={"name": "repeat_api", **{k: t[k] for k in ("code", "test_code")}},
+    )
+    assert r.status_code == 200, r.text
+    assert any(
+        p["name"] == "repeat_api" and p["author"] == "user"
+        for p in c.get("/plugins").json()
+    )
+    assert "plugin.repeat_api" in str(c.get("/nodes").json())
+    assert c.get("/plugins/repeat_api").json()["code"] == t["code"]
+    bad = c.post("/plugins", json={"name": "broken_api", "code": "import nope_xyz\n"})
+    assert bad.status_code == 422 and "failed to import" in bad.json()["detail"]
+    assert c.delete("/plugins/repeat_api").status_code == 200
+    assert c.get("/plugins/repeat_api").status_code == 404
+    assert "plugin.repeat_api" not in str(c.get("/nodes").json())

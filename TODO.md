@@ -7,14 +7,17 @@
 
 - [ ] Review the overnight build: try the 3 example graphs, read `docs/`, iterate (u)
 - [ ] Decide branch strategy, then commit the uncommitted work (`reference/phase0` → `main`?) (u)
-- [ ] Try `examples/graphs/arith_pipeline.json` on the canvas; confirm stage UX (u)
 - [ ] HF GPT-2 Inspector adapter (transformers 5.24 now installed) (c)
-- [x] Agent v0: tools, loop, sessions, Agent tab; OpenRouter/OpenAI/Azure + model picker (c)
-- [x] Agent harness: profiles, skills, eval, datasets, plugins (§14.13, docs/plugins.md) (c)
 - [ ] Try the inspect + planner agents (downloads verified: tinyshakespeare, tinystories_1mb) (u)
 - [ ] Try the Agent tab in the browser (backend verified live on gpt-4o-mini via OpenRouter; OpenAI key has no credits) (u)
 
+- [x] Weight-space tab v0: agent/user-written edit programs, budget, ΔW, held-out score (§14.14) (c)
+- [ ] Try the Weight-space tab + `weight-space` agent on a well-trained SFT checkpoint (u)
+
 ## Medium
+
+- [ ] Phase 4c benchmarks: dataset → preprocess (agent-written mapper) → model → eval → record → compare (c)
+- [ ] WSP next: `wsp.*` canvas nodes, git commit per edit (c)
 
 - [ ] Phase 4b: `Distill` objective + teacher node (recipe in `docs/objectives.md`) (c)
 - [ ] Phase 4: TRL adapter: run real `trl` trainers behind the same node contract (c)
@@ -24,7 +27,5 @@
 
 ## Low / after v1
 
-- [ ] Weight-space tab (Phase 9). Sub-agents / MCP later (u decided)
 - [ ] Phase 5 tracking: git commit per run (tags/notes done)
 - [ ] GPU path is untested: one smoke run on a CUDA box (u)
-- [ ] Phase 10 swarms: parked, not in plan. User researching (u)

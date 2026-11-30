@@ -28,9 +28,11 @@ from pydantic import BaseModel, Field
 
 from api.agent import router as agent_router
 from api.inspector import router as inspector_router
+from api.plugins import router as plugins_router
 from api.runs import router as runs_router
 from api.system import router as system_router
 from api.training import router as training_router
+from api.wsp import router as wsp_router
 from fresnel.errors import ControlError, FresnelError, GraphError, ValidationError
 from fresnel.graph.compile import compile_graph
 from fresnel.graph.schema import Graph
@@ -87,6 +89,8 @@ app.include_router(inspector_router)
 app.include_router(runs_router)
 app.include_router(system_router)
 app.include_router(agent_router)
+app.include_router(plugins_router)
+app.include_router(wsp_router)
 
 
 def store() -> GraphStore:

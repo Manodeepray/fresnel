@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -33,6 +34,7 @@ from fresnel.registry import (
     load_plugins,
     plugin_errors,
     reload_plugin,
+    unload_plugin,
 )
 from fresnel.runtime.control import home_dir
 
@@ -61,6 +63,104 @@ def pythonpath(home: Path | str | None = None) -> str:
     return os.pathsep.join(parts)
 
 
+def _meta_path(name: str, home: Path | str | None) -> Path:
+    return plugin_dir(home) / "meta" / f"{name}.json"
+
+
+def _meta(name: str, home: Path | str | None) -> dict[str, Any]:
+    try:
+        return dict(json.loads(_meta_path(name, home).read_text()))
+    except (OSError, ValueError):
+        return {}
+
+
+def read_plugin(name: str, home: Path | str | None = None) -> dict[str, Any]:
+    """An installed plugin's source, its test, and who installed it."""
+    if not NAME.match(name):
+        raise PluginError("plugin name must be lower_snake_case, 2-41 characters")
+    root = plugin_dir(home)
+    path = root / PLUGIN_PACKAGE / f"{name}.py"
+    if not path.is_file():
+        raise PluginError(f"no plugin {name!r}")
+    test = root / "tests" / f"test_{name}.py"
+    return {
+        "name": name,
+        "code": path.read_text(),
+        "test_code": test.read_text() if test.is_file() else "",
+        "path": str(path),
+        **_meta(name, home),
+    }
+
+
+def template(name: str = "my_node") -> dict[str, str]:
+    """A working starter plugin + test, for people writing a node by hand."""
+    if not NAME.match(name):
+        raise PluginError("plugin name must be lower_snake_case, 2-41 characters")
+    title = name.replace("_", " ").title()
+    cls = title.replace(" ", "")
+    code = f'''"""{title}: a FRESNEL plugin node. Edit, then "test & install"."""
+
+from __future__ import annotations
+
+from typing import Any, ClassVar
+
+from fresnel.graph.ports import ParamSpec, PortSpec, PortType
+from fresnel.nodes.base import TransformNode
+from fresnel.registry import register_node
+
+
+# 1. The library function: the real work, usable from plain Python.
+def {name}(path: str, repeat: int = 1, block_size: int = 128, device: str = "inherit") -> Any:
+    """Char dataset over `path`, its text repeated `repeat` times."""
+    from pathlib import Path
+
+    from fresnel.data import char_dataset
+
+    src = Path(path)
+    out = src.with_name(src.stem + ".{name}.txt")
+    out.write_text(src.read_text(encoding="utf-8") * repeat, encoding="utf-8")
+    return char_dataset(out, block_size=block_size, device=device)
+
+
+# 2. The node: thin metadata saying "call that function, with these ports".
+@register_node
+class {cls}(TransformNode):
+    """{title}."""
+
+    type: ClassVar[str] = "plugin.{name}"
+    label: ClassVar[str] = "{title}"
+    category: ClassVar[str] = "Data"
+    target: ClassVar[str] = "fresnel_plugins.{name}.{name}"
+    doc: ClassVar[str] = "Char dataset over a repeated copy of a text file."
+    outputs: ClassVar[dict[str, PortSpec]] = {{
+        "dataset": PortSpec(PortType.DATASET, doc="Tokenized character dataset"),
+    }}
+    params: ClassVar[dict[str, ParamSpec]] = {{
+        "path": ParamSpec("path", required=True, doc="Path to a UTF-8 text file"),
+        "repeat": ParamSpec("int", default=1, min=1, max=100),
+        "block_size": ParamSpec("int", default=128, min=8, max=4096),
+        "device": ParamSpec("device", default="inherit"),
+    }}
+
+
+# 3. Optional: inspect_* functions run on any checkpoint (the agent can call them).
+def inspect_resid_norms(model: Any, text: str = "12+07=") -> dict[str, Any]:
+    """Residual-stream norm after each layer at the last position."""
+    cache = model.run(model.encode(text))
+    return {{"norms": [float(h[0, -1].norm()) for h in cache.resid()]}}
+'''
+    test = f"""from fresnel_plugins.{name} import {name}
+
+
+def test_{name}(tmp_path):
+    p = tmp_path / "t.txt"
+    p.write_text("hello world " * 20)
+    ds = {name}(str(p), repeat=2, block_size=8)
+    assert "h" in ds.stoi
+"""
+    return {"name": name, "code": code, "test_code": test}
+
+
 def list_plugins(home: Path | str | None = None) -> list[dict[str, Any]]:
     """Installed plugin modules, their nodes and inspect functions, and errors."""
     enable(home)
@@ -85,6 +185,8 @@ def list_plugins(home: Path | str | None = None) -> list[dict[str, Any]]:
                 if loaded
                 else [],
                 "error": errors.get(module),
+                "author": _meta(path.stem, home).get("author", "agent"),
+                "installed_at": _meta(path.stem, home).get("installed_at"),
             }
         )
     return out
@@ -150,8 +252,12 @@ def install(
     code: str,
     test_code: str = "",
     home: Path | str | None = None,
+    author: str = "agent",
 ) -> dict[str, Any]:
-    """Check a plugin out of process; install and load it only if it passes."""
+    """Check a plugin out of process; install and load it only if it passes.
+
+    `author` ("agent" or "user") is recorded next to it, so the palette can
+    show which nodes the agent wrote."""
     if not NAME.match(name):
         raise PluginError("plugin name must be lower_snake_case, 2-41 characters")
     module = f"{PLUGIN_PACKAGE}.{name}"
@@ -202,10 +308,16 @@ def install(
         if test_code.strip():
             (root / "tests").mkdir(exist_ok=True)
             (root / "tests" / f"test_{name}.py").write_text(test_code)
+        meta = _meta_path(name, home)
+        meta.parent.mkdir(exist_ok=True)
+        meta.write_text(
+            json.dumps({"author": author, "installed_at": time.time()}, indent=1)
+        )
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
     load_plugins(root)
+    unload_plugin(module)  # so renamed or dropped node types disappear
     reload_plugin(module)
     return {
         "module": module,
@@ -214,10 +326,23 @@ def install(
         "nodes": report["nodes"],
         "inspect_functions": report["inspect_functions"],
         "test_output": test_output,
-        "note": "replacing a plugin keeps its old node types registered until restart"
-        if replaced
-        else "",
     }
+
+
+def remove(name: str, home: Path | str | None = None) -> dict[str, Any]:
+    """Delete an installed plugin (module, saved test, meta) and unregister it.
+
+    Graphs that use its node types stop validating; nothing else changes."""
+    if not NAME.match(name):
+        raise PluginError("plugin name must be lower_snake_case, 2-41 characters")
+    root = plugin_dir(home)
+    path = root / PLUGIN_PACKAGE / f"{name}.py"
+    if not path.is_file():
+        raise PluginError(f"no plugin {name!r}")
+    path.unlink()
+    (root / "tests" / f"test_{name}.py").unlink(missing_ok=True)
+    _meta_path(name, home).unlink(missing_ok=True)
+    return {"removed": name, "nodes": unload_plugin(f"{PLUGIN_PACKAGE}.{name}")}
 
 
 def inspect_function(module_name: str, function: str) -> Any:

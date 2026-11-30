@@ -393,3 +393,102 @@ export interface AgentSession extends Omit<AgentSessionSummary, 'events'> {
   queue: { id: string; name: string; arguments: Record<string, unknown> }[]
   busy?: boolean
 }
+
+// -- plugins (docs/plugins.md) -----------------------------------------------
+
+/** An installed plugin module under `<home>/plugins/fresnel_plugins/`. */
+export interface PluginInfo {
+  name: string
+  module: string
+  nodes: string[]
+  inspect_functions: string[]
+  error: string | null
+  /** Who installed it: the agent's `write_node`, or a person in the node editor. */
+  author: 'agent' | 'user'
+  installed_at: number | null
+}
+
+export interface PluginSource {
+  name: string
+  code: string
+  test_code: string
+}
+
+export interface PluginInstallResult {
+  module: string
+  path: string
+  replaced: boolean
+  nodes: string[]
+  inspect_functions: string[]
+  test_output: string
+}
+
+// -- weight-space (api/wsp.py, docs/weight-space.md) ---------------------------
+
+export interface WspMatrix {
+  name: string
+  layer: number
+  shape: number[]
+  dw_fro: number
+  relative: number
+  frac_changed: number
+  rank?: number
+  rank1_energy?: number
+  svals?: number[]
+}
+
+export interface WspHeldoutRow {
+  prompt: string
+  expected: string
+  base: string
+  edited: string
+}
+
+export interface WspEdit {
+  id: string
+  base: string
+  goal: string
+  author: string
+  parent: string | null
+  budget: number
+  created_at: number
+  state: 'draft' | 'accepted'
+  ok: boolean
+  result?: {
+    ok: boolean
+    kind?: string
+    error?: string
+    traceback?: string
+    passes?: number
+    budget?: number
+    seconds?: number
+    notes?: string[]
+    report?: Record<string, unknown>
+  }
+  weights?: {
+    n_params?: number
+    n_changed?: number
+    frac_changed?: number
+    matrices?: WspMatrix[]
+    per_layer?: number[]
+    heatmap?: { rows: string[]; data: number[][] }
+  }
+  heldout: {
+    available?: boolean
+    n?: number
+    base_accuracy?: number
+    edited_accuracy?: number
+    changed?: number
+    kl_base_to_edit?: number
+    rows?: WspHeldoutRow[]
+  }
+  program?: string
+}
+
+export interface WspCompare {
+  tokens: string[]
+  layers: string[]
+  moved: number[][]
+  base_next: string[]
+  edited_next: string[]
+}

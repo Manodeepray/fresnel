@@ -179,6 +179,16 @@ def reload_plugin(module: str) -> None:
     _PLUGIN_ERRORS.pop(module, None)
 
 
+def unload_plugin(module: str) -> list[str]:
+    """Forget a plugin module: its node types leave the registry and palette."""
+    gone = [t for t, c in _REGISTRY.items() if c.__module__ == module]
+    for type_name in gone:
+        del _REGISTRY[type_name]
+    sys.modules.pop(module, None)
+    _PLUGIN_ERRORS.pop(module, None)
+    return gone
+
+
 def plugin_errors() -> dict[str, str]:
     return dict(_PLUGIN_ERRORS)
 

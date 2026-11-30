@@ -8,9 +8,9 @@ import type { ComponentType } from 'react'
 
 import { AgentTab } from './AgentTab'
 import { InspectorTab } from './InspectorTab'
-import { WeightSpaceTab } from './Placeholders'
 import { RunsTab } from './RunsTab'
 import { TrainingTab } from './TrainingTab'
+import { WeightSpaceTab } from './WeightSpaceTab'
 
 export interface TabDef {
   id: string
@@ -24,7 +24,7 @@ export const TABS: TabDef[] = [
   { id: 'canvas', label: 'Canvas', component: null },
   { id: 'training', label: 'Training', component: TrainingTab },
   { id: 'inspector', label: 'Inspector', component: InspectorTab },
-  { id: 'weights', label: 'Weight-space', component: WeightSpaceTab, placeholder: true },
+  { id: 'weights', label: 'Weight-space', component: WeightSpaceTab },
   { id: 'runs', label: 'Runs', component: RunsTab },
   { id: 'agent', label: 'Agent', component: AgentTab },
 ]

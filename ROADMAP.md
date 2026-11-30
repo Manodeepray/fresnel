@@ -154,6 +154,45 @@ trainers run as stages of one run (ARCHITECTURE §14.11,
 the student gets within a few points of the teacher's val accuracy, and the
 whole thing is visible in the Training tab.
 
+### Phase 4c — Benchmarks: evaluate any model on any dataset (added 2026-12-01, user request)
+
+**Why.** The most basic experiment is missing: take a model, take a dataset,
+get a score, compare. Every other phase (training, interp, WSP) needs it to say
+"this helped". Today scoring exists only for the arithmetic task
+(`evaluate_checkpoint`, WSP `heldout_eval`).
+
+**The pipeline** (each step a node and a library function; the agent drives
+the same nodes, the "AI-assisted" part is writing the preprocess step):
+
+1. **Dataset:** download or load (`fresnel download dataset`, HF `hf:repo`,
+   local file). Formats: JSONL, CSV/TSV, Parquet, HF `datasets`, plain text.
+2. **Preprocess:** map raw records to one canonical eval record
+   `{id, prompt, answer | choices + label, meta}`. A mapping is a small Python
+   function (`def to_record(row) -> dict`), written by hand or by the agent
+   after it looks at a sample of rows, tested out of process on those rows
+   (the same install path as plugins). Saved, so reruns are byte-identical.
+3. **Model:** a FRESNEL checkpoint, a WSP edit, or a downloaded HF model.
+4. **Eval:** generate or score (exact match, multiple-choice log-likelihood,
+   regex extract, an LLM judge later) with a seeded, logged config. Standard
+   benchmarks (MMLU, GSM8K, …) go through **lm-evaluation-harness**: FRESNEL
+   orchestrates it, it does not reimplement benchmarks.
+5. **Record:** an eval is a run (`kind: eval`): config, per-example rows, and
+   the score in DuckDB, so the Runs table, tags and lineage already work.
+6. **Compare:** a leaderboard (models × benchmarks), per-example diffs between
+   two models (which questions flipped), confidence intervals so a 1-point
+   change on 200 items isn't read as progress.
+
+**UI:** an Eval tab (dataset preview raw → preprocessed side by side, the
+leaderboard, the per-example diff) and `eval.*` canvas nodes.
+
+**Scope guard.** One canonical record shape, one runner, lm-eval-harness for
+anything standard. No home-grown benchmark zoo, no eval DSL.
+
+**Done when:** a user (or the agent) points FRESNEL at a CSV it has never seen
+and an HF model, gets a preprocess function that passes its test, a scored
+eval run, and a comparison against a second model, with the flipped examples
+listed.
+
 ### Phase 5 — Tracking you can trust
 
 - **The workspace is a git repo.** Graphs, custom tools, and configs are tracked
@@ -211,6 +250,13 @@ and accept or reject its work as a diff.
 - Docs and a demo for people new to interpretability.
 
 ### Phase 9 — Weight-space programming (WSP) with an agent
+
+> **Status 2026-12-01: v0 built** (`docs/weight-space.md`). Edit programs
+> (`def edit(ctx)`, written by the agent or a person) run out of process under a
+> forward-pass budget; ΔW, held-out scoring, keep/discard; the tab and the
+> `weight-space` agent profile. Still to do from the plan below: the `wsp.*`
+> canvas nodes (the program as a graph), the metrics workspace, git commit per
+> edit, benchmark scoring beyond arithmetic (needs Phase 4c).
 
 **What WSP is.** An LLM agent reads a target model's weights and probes its
 behavior, then edits the weights directly from a plain-language goal. There is

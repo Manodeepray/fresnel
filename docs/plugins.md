@@ -31,10 +31,10 @@ special-cased.
 
 ## How it works
 
-1. **Install** (`install`, `plugins.py:148`). This is the only way a plugin
+1. **Install** (`install`, `plugins.py:250`). This is the only way a plugin
    arrives, and the agent's `write_node` tool calls it after you approve:
    - writes the code into a fresh staging dir;
-   - runs a checker **in a separate Python process** (`_CHECK`, `:93`). The
+   - runs a checker **in a separate Python process** (`_CHECK`, `:195`). The
      checker imports the module, then lists the nodes it registered. It
      requires each node's `target` to be a function inside this plugin, and
      the descriptors to serialise;
@@ -47,20 +47,44 @@ special-cased.
    dir on `sys.path` and imports every `fresnel_plugins/*.py`. A module that
    fails to import goes into `plugin_errors()` (`:182`) and is skipped. The
    dir is remembered, so later `load_builtin_nodes()` calls (`:114`) pick up
-   new plugins. `plugins.enable(home)` (`plugins.py:51`) is called by the API
+   new plugins. `plugins.enable(home)` (`plugins.py:53`) is called by the API
    at startup, by the CLI, and by `launch.prepare`.
 3. **Run.** `launch` sets the child's `PYTHONPATH` to `plugins.pythonpath(home)`
-   (`plugins.py:56`), so the compiled `run.py` can `import fresnel_plugins.<name>`.
-4. **List** (`list_plugins`, `:64`): each plugin's module, its node types,
-   its `inspect_*` functions, and its import error, if any.
+   (`plugins.py:58`), so the compiled `run.py` can `import fresnel_plugins.<name>`.
+4. **List** (`list_plugins`, `:164`): each plugin's module, its node types,
+   its `inspect_*` functions, its import error, if any, and its **author**
+   (`agent` or `user`, kept in `<home>/plugins/meta/<name>.json`).
+5. **Reinstall** unloads the module's old node types first
+   (`registry.unload_plugin`, `registry.py:182`), so a renamed node does not
+   linger. **Remove** (`remove`, `plugins.py:332`) deletes the module, its saved
+   test and meta, and unloads its nodes from the palette at once.
+
+## By hand: the node editor (added 2026-12-01)
+
+Every node the agent writes is saved (`<home>/plugins/fresnel_plugins/`), and
+you can write your own the same way. In the Canvas palette:
+
+- **`+ new`** opens the node editor (`ui/src/components/NodeEditor.tsx`). It
+  starts from a working template (`plugins.template`, `plugins.py:95`): a
+  library function, a thin node class, an `inspect_*` example, and a test.
+  **test & install** posts to `POST /plugins`, which calls the same `install`
+  the agent uses (author `user`).
+- The left column lists **saved nodes**, the agent's and yours, with who wrote
+  them. Open one to read, edit and reinstall it, or delete it.
+- In the palette, plugin nodes carry an `agent · edit` / `you · edit` tag and
+  are also grouped under **my nodes**.
+
+Endpoints (`api/plugins.py`): `GET /plugins` (`:37`), `GET /plugins/template`
+(`:43`), `GET /plugins/{name}` (`:52`), `POST /plugins` (`:61`),
+`DELETE /plugins/{name}` (`:70`).
 
 ## Security
 
 A plugin is ordinary Python with **your** permissions. The out-of-process test
 proves it works; it does not prove it is harmless. That is why the agent's
 `write_node` is an `act` tool and always asks: read the code in the approval
-panel before approving. To remove a plugin, delete its file and restart the
-server.
+panel before approving. The node editor's install is the same: anyone who can reach the API
+can run code, so serve with `--token` on shared networks (`remote.md`).
 
 ## How to rebuild it from scratch
 

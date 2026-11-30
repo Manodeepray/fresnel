@@ -48,6 +48,8 @@ call it (see `api/runs.py` → `fresnel/runtime/compare.py`).
 | `GET/POST /agent/sessions` | `api/agent.py:124`, `:136` | `SessionStore`: `<home>/agent/<id>.json`; create takes `{autonomy, provider, model, profile}` |
 | `GET/PATCH/DELETE /agent/sessions/{id}` | `:128`, `:146`, `:133` | read (+`busy`); change autonomy/provider/model; delete (409 while working) |
 | `POST /agent/sessions/{id}/messages`, `/approval` | `:172`, `:190` | start the loop on a thread → 202; 409 if busy/waiting; 503 if no provider |
+| `GET /plugins`, `GET /plugins/template?name=`, `GET/DELETE /plugins/{name}`, `POST /plugins` | `api/plugins.py:37–70` | `fresnel.runtime.plugins`: list (with author), starter template, source + test, **install** (checked + tested out of process, author `user`), remove (`plugins.md`) |
+| `GET /wsp/template`, `GET/POST /wsp/edits`, `GET/PATCH/DELETE /wsp/edits/{id}`, `POST /wsp/edits/{id}/compare` | `api/wsp.py` | `fresnel.runtime.wsp`: starter program, list attempts, **run an edit program** (out of process, budgeted, held-out scored; blocks until done), read (with program), keep (`accepted`) / `draft`, discard, base-vs-edited compare on a prompt (`weight-space.md`) |
 | `WS /ws/agent/{id}?after=N` | `:200` | polls the session file every 0.4 s: new events + status (see `agent.md`) |
 
 The UI's Vite dev server proxies `/api/*` → `:8000` with `ws: true`

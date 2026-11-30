@@ -130,8 +130,8 @@ are **not in the current plan**. The user is researching them; don't plan or bui
 
 ### Explicitly out of scope for v1
 
-Kubernetes, prompt optimization, community plugin marketplace, eval/benchmark
-harness, red-teaming, resource manager, 3-tier UI, Electron/Tauri shell, the
+Kubernetes, prompt optimization, community plugin marketplace, a home-grown
+benchmark zoo (benchmarks are Phase 4c, wrapping lm-evaluation-harness), red-teaming, resource manager, 3-tier UI, Electron/Tauri shell, the
 remaining 16 specced modules. The spectral / ΔW / LoRA-intruder-dimension
 research (`novlty-of-tracker.md`) is a **use case to build on the platform
 later**, not the platform's purpose.
@@ -236,6 +236,8 @@ cd ui && npm run dev                         # Vite :5173, proxies /api -> :8000
 cd ui && npm run build                       # tsc + vite build (the UI type-check)
 fresnel serve [--host 0.0.0.0 --port 8000 --token T]  # API + built UI on one port (docs/remote.md)
 fresnel run -f <graph.json>                  # launch and follow to the end
+fresnel download dataset <url|hf:repo> <name> | download model <org/name>  # docs/downloads.md (HF_TOKEN in .env)
+fresnel datasets | models                    # what is on disk
 ```
 
 Runs land in `.fresnel/` (override with `--home` or `FRESNEL_HOME`).
@@ -355,7 +357,8 @@ Runs land in `.fresnel/` (override with `--home` or `FRESNEL_HOME`).
     config diff, lineage.
   - **Agent:** chat + tools + approvals, provider/model picker (OpenRouter, OpenAI,
     Azure via `.env`); `fresnel/agent/`, `docs/agent.md`, ARCHITECTURE §14.12.
-  - **Weight-space:** placeholder (`Placeholders.tsx`).
+  - **Weight-space:** edit programs (agent- or user-written), budget, ΔW, held-out
+    scoreboard, replay, compare (`WeightSpaceTab.tsx`, `docs/weight-space.md`, §14.14).
   - Stores: `useGraphStore` (with history), `useRunStore`, `useNavStore`
     (cross-tab intents: `go(tab, {checkpoint|runId})` / `take(key)`).
 - **Examples** (`examples/graphs/`): `nanogpt_logit_lens`, `arith_sft`,
@@ -396,7 +399,7 @@ Runs land in `.fresnel/` (override with `--home` or `FRESNEL_HOME`).
    - Before building, check how far the tied-unembedding and LayerNorm
      assumptions in `lens.py` carry over to GPT-2's `ln_f` / `lm_head`.
 3. After that, in the user's stated order:
-   - The **Weight-space tab** (ROADMAP Phase 9: ΔW heatmaps, the edit program
+   - **Weight-space v0 built** (2026-12-01). Remaining: `wsp.*` nodes. Was: the **Weight-space tab** (ROADMAP Phase 9: ΔW heatmaps, the edit program
      as a node graph). `mockui/wsp.html` is the visual target. The worked example and the v0 plan
      (a CPU rank-1 edit of a planted fault in an arithmetic model, scored on a
      held-out split) are in ROADMAP Phase 9 under "Worked public example".
@@ -407,6 +410,8 @@ Runs land in `.fresnel/` (override with `--home` or `FRESNEL_HOME`).
      ARCHITECTURE §14.13. Agent memory and sub-agents come later.
    - **Agent v0 is built** (2026-11-30): one agent, no sub-agents. Not yet tried
      against a real model; the first paid call is the user's.
+   - **Phase 4c benchmarks** (added 2026-12-01 by the user): dataset → AI-assisted
+     preprocess → model → eval → record → compare. Not started.
    - **MCP is deferred** by the user's decision.
    - **Swarms (Phase 10) are parked.** Don't plan or build them.
 

@@ -292,7 +292,7 @@ export function App() {
 
       {/* canvas workspace */}
       <div style={{ display: page === 'canvas' ? 'flex' : 'none', flex: 1, minHeight: 0 }}>
-        <Palette />
+        <Palette active={page === 'canvas'} />
         <Canvas />
 
         <div
