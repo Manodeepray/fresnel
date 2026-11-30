@@ -4,6 +4,9 @@ import path from 'path'
 
 export default defineConfig({
   plugins: [react()],
+  // Ship source maps so a production error trace names real files and lines
+  // (a minified "W is not a function" is otherwise undebuggable remotely).
+  build: { sourcemap: true },
   resolve: {
     alias: { '@': path.resolve(__dirname, 'src') },
   },
