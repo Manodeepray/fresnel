@@ -5,6 +5,476 @@
 
 ---
 
+## Session: 2026-11-30 (cont. 10) — agent harness, part 1 (Claude wrote all code)
+### Context
+User asked for an agent harness: skills, dataset download, launch + evaluate loop, agent-written nodes ("install after approval"), an inspect agent, and profiles (planner etc.). Launches always ask. Stopped part-way when the usage limit was reached.
+### Files Read
+registry.py, nodes/base.py, nodes/data.py, runtime/launch.py, api/inspector.py, lib/inspector/*, lib/tasks.py, lib/data.py, lib/objectives.py, lib/models.py, agent/loop.py, agent/tools.py: to design the harness.
+### Files Created / Edited
+- `fresnel/registry.py`: `load_plugins`, `reload_plugin`, `plugin_errors`; `load_builtin_nodes` also loads remembered plugin dirs; re-registering the same class from a reloaded module is allowed.
+- `fresnel/runtime/plugins.py` (new): `install(name, code, test_code)` runs an out-of-process import check and pytest from a staging dir, then installs to `<home>/plugins/fresnel_plugins/`; `list_plugins`, `pythonpath`, `inspect_function`.
+- `fresnel/runtime/launch.py`: `prepare` enables plugins; the child gets the plugins dir on PYTHONPATH.
+- `api/main.py`, `fresnel/cli.py`: enable plugins at startup.
+- `fresnel/runtime/checkpoints.py` (new): `list_checkpoints`, `checkpoint_path`, `load_model` (cache) moved out of `api/inspector.py`, which now delegates to them.
+- `fresnel/lib/evaluate.py` (new): `evaluate(model, dataset)` gives val loss, val/train accuracy and samples.
+### Key Decisions Made This Session
+- Plugins are a contract change (new import root `fresnel_plugins`, PYTHONPATH in runs). This still needs its ARCHITECTURE §14.13 entry and `docs/plugins.md`.
+- Untested agent code is never imported into the server process.
+### Remaining (next session)
+Runtime `evaluate_checkpoint(ref)` (rebuild the dataset from the run's graph.json) + façade export; agent tools (evaluate, inspector views, list/download_dataset, write_node, list_plugins, load_skill); skills `fresnel/agent/skills/*.md` + `<home>/skills/`; profiles (general/inspect/planner) + Session.profile + UI picker; system prompt for the plan→launch→watch→evaluate loop; tests for plugins/checkpoints/evaluate; docs (agent.md, plugins.md, inspector.md), §14.13, CLAUDE.md §8.
+
+## Session: 2026-11-30 (cont. 9) — Agent v0 (Phases 6–7): tools, loop, providers incl. Azure, Agent tab
+
+### Context
+The user asked to build the agent part, using an OpenRouter or OpenAI key from
+`.env`, then to add an Azure OpenAI client and let the user list and choose
+models from the configured services. v0 scope: a self-hosted loop in the
+FRESNEL server, one agent, no sub-agents, no MCP. No real model calls were made.
+
+### Files Read
+- `api/store.py`, `api/main.py`: to move GraphStore and mount the router
+- `fresnel/runtime/{launch,control,storage,health}.py`: what the tools wrap
+- `ui/src/tabs/{registry.ts,Placeholders.tsx}`, `ui/src/store/{useGraphStore,useNavStore}.ts`, `ui/src/components/ui.tsx`, `ui/src/api/client.ts`: UI wiring
+- `docs/{README,api,placeholder-tabs}.md`, `ARCHITECTURE.md` §14, `CLAUDE.md`, `TODO.md`: doc updates
+- `.env` (variable names only, values redacted): confirmed OpenRouter + OpenAI keys are set
+
+### Files Created / Edited (all written by Claude)
+- **Created** `fresnel/agent/{__init__,tools,loop,providers}.py`: tool registry
+  with read/edit/act risks; autonomy suggest/ask/auto; loop with an approval
+  queue and `MAX_STEPS=24`; sessions as JSON in `<home>/agent/`; one
+  OpenAI-compatible client for OpenRouter, OpenAI, Azure (deployment URL +
+  `api-key` header) and custom URLs; `list_models` for the picker.
+- **Moved** `api/store.py` → `fresnel/runtime/graphstore.py` so the tools don't
+  import the API layer; `api/main.py` import updated.
+- **Created** `api/agent.py`: config, models, sessions CRUD + PATCH, messages,
+  approval, `WS /ws/agent/{id}`; mounted in `api/main.py`.
+- **Created** `tests/test_agent.py`: 20 tests, all with a scripted provider (no network).
+- **Created** `ui/src/tabs/AgentTab.tsx`: sessions, provider/model picker,
+  autonomy toggle, timeline, approval panel, canvas reload after edits.
+  `tabs/registry.ts` now uses it; the placeholder was removed from `Placeholders.tsx`.
+- **Edited** `ui/src/api/{types,client}.ts`: agent types, `api.agent.*`, `openAgentStream`.
+- **Edited** `pyproject.toml` (new `agent` extra), `requirements.txt`
+  (python-dotenv), `.gitignore` (`!.env.example`). **Created** `.env.example`.
+- **Created** `docs/agent.md`. **Edited** `docs/{README,api,placeholder-tabs}.md`,
+  `ARCHITECTURE.md` (§14.12), `CLAUDE.md` §8, `TODO.md`.
+
+### Live test (user-approved, same session)
+- Started a server on a throwaway `FRESNEL_HOME` in the scratchpad, never the real home.
+- Model listing worked against both services: 55 OpenAI models, 374 tool-capable OpenRouter models.
+- OpenAI `gpt-4o-mini` direct: 429, no credits on the account. Handled cleanly (session status `error`).
+- OpenRouter `llama-3.1-70b-instruct`: emits tool calls as prose. Not usable.
+- OpenRouter `openai/gpt-4o-mini`: full loop works (list → read → edit → approve → summary); WebSocket ticks stream every state.
+- Fixes from it, by Claude: `edit_graph` `copy_from` (copying needed several edits);
+  `PRECHECKS` dry run so a doomed edit returns to the model without asking you
+  (`fresnel/agent/{tools,loop}.py`); 2 new tests (22 total); `docs/agent.md` updated.
+
+### Key Decisions Made This Session
+- Tools wrap only public FRESNEL functions: no agent-only back door.
+- `act` tools (launch, pause, stop) always ask for approval in v0, even in `auto`.
+- In `suggest` mode, non-read tools are not offered at all (fixed a bug where they still queued for approval).
+- Azure deployments are listed from `.env` because Azure's list API needs management credentials.
+- Keys never leave the server; a test asserts `/agent/config` contains none.
+- Verified: full `pytest -m "not slow"`, `ruff check` + `format --check`, `mypy` (76 files), `npm run build`.
+
+---
+
+## Session: 2026-11-30 (cont. 8) — Per-stage counters; pipeline example loads on the canvas
+
+### Context
+The user asked for two fixes: (1) a counter for each training stage, because
+the step counter only reached the end of the current stage; (2) the pipeline
+example did not load properly on the canvas.
+
+### Files Read
+- `ui/src/store/useGraphStore.ts` (`fromDoc`), `ui/src/components/Canvas.tsx` (`isValidConnection`), `examples/graphs/arith_grpo.json`: diagnosing the canvas load.
+- `ui/src/components/ui.tsx` (`Pill`), `ui/src/styles/tokens.css`, `fresnel/runtime/control.py` (`list_runs`): for the UI.
+
+### Files Created / Edited (all by Claude)
+- **Canvas load bug.** `examples/graphs/arith_pipeline.json` had no `pos` fields, so all nodes stacked at (0, 0). It also lacked `fresnel_version` and `created_at`.
+  - Added both fields and laid the nodes out.
+  - New `ui/src/store/layout.ts` (`needsLayout`, `layeredLayout`). `fromDoc` now auto-arranges any graph with missing or colliding positions.
+- `fresnel/lib/train.py`:
+  - `Pipeline(steps=[...])` pre-lists every stage as `pending` with planned ranges.
+  - `remaining_after`.
+  - `total_steps` now covers the whole run.
+  - The status gains `stage_step` and `stage_steps`.
+  - Stages after a stop are marked `skipped`.
+  - The console line shows `grpo 50/150`.
+- `fresnel/graph/compile.py`: `_emit_pipeline` passes `steps=[...]` from each trainer's resolved `steps` param.
+- `ui/src/api/types.ts`: `stage_step`/`stage_steps`, plus `StageInfo.steps` and the `pending`/`skipped` statuses.
+- `ui/src/tabs/TrainingTab.tsx`: the header shows the overall counter and the stage counter. `StageStrip` now draws cards with a counter and a progress bar.
+- Tests:
+  - `tests/test_pipeline.py`: 3 new tests covering planned totals and per-stage counters, `skipped` after a stop, and a step-count mismatch.
+  - `tests/test_compile.py`: asserts `steps=[600, 150, 150]`.
+- Docs: `docs/objectives.md`, `docs/training-tab.md`, `docs/ui-canvas.md`, and `ARCHITECTURE.md` §14.11.
+
+### Verification
+- pytest (full), ruff, mypy and `npm run build` are green.
+- Smoke run of 4 steps per stage: the log shows `1/12` from step 1. The final status is `finished 12/12`, `dpo 4/4`, with every stage `done`.
+
+- Follow-up: the user asked how to delete connections. Only Backspace worked, and nothing said so. `ui/src/components/Canvas.tsx` now also accepts the Delete key, removes a wire on double-click (undoable), and shows a hint at the bottom-left. Documented in `docs/ui-canvas.md`.
+
+### Key Decisions Made This Session
+- The compiler, not the runtime, supplies the planned step counts. It already knows them, and a hand-written `Pipeline` without them still works.
+- Auto-layout runs only when positions are missing or collide. Graphs laid out by hand are never moved.
+
+---
+
+## Session: 2026-11-30 (cont. 7) — Multi-stage training in one graph
+
+### Context
+The user asked whether one graph could run "sft then grpo then dpo…, multiple
+training". Claude proposed chained trainer stages as one run, and the user said
+"do this version". Built on the laptop: CPU only, a smoke run of 4 steps per stage.
+
+### Files Read
+- `fresnel/runtime/control.py` (`resolve_run_ref`, `latest_run`, `write_status`): ref resolution and the status format.
+- `fresnel/runtime/observer.py` (`begin`/`finish`), `fresnel/lib/logging.py` (DuckDB/W&B loggers): observer lifetime. W&B calls `finish()` in `on_run_end`, so observers must begin and finish once per pipeline.
+- `fresnel/graph/{emit,compile,validate}.py`, `fresnel/nodes/{base,train}.py`, `fresnel/lib/train.py`: the code being changed.
+- `fresnel/runtime/compare.py`, `examples/graphs/arith_{sft,dpo,grpo}.json`, the `tests/test_{validate,compile,objectives}.py` helpers, and `ui/src/tabs/TrainingTab.tsx` plus `ui/src/api/types.ts`.
+
+### Files Created / Edited (all by Claude)
+- `fresnel/lib/train.py`: new `Pipeline` and `Stage` classes. `TrainLoop` gains `stage=`, a shared run context and control, and a global step offset. `_loop` keeps a `local` step for the schedule, eval and checkpoint cadence, and a global `step` for everything else. Checkpoint labels are prefixed with the stage. `total_steps`, `_write_status` (adds `stage`/`stages`), and a `start()` that skips after a stop, begins and finishes observers once, and writes the terminal status and run-level `final.pt` only at the end.
+- `fresnel/train.py`: exports `Pipeline` and `Stage`.
+- `fresnel/nodes/base.py`: `ProcessNode.stage_arg` and `output_attrs` (the `model` port → `<var>.model`). `emit` honours `ctx.var_name`.
+- `fresnel/nodes/train.py`: a `model` output on every trainer. Docstring updated.
+- `fresnel/graph/emit.py`: `EmitContext.var_name`.
+- `fresnel/graph/validate.py`: `_check_process_nodes` now accepts chains and rejects unchained trainers and transforms downstream of a stage. New `_data_ancestors`.
+- `fresnel/graph/compile.py`: `_emit_pipeline`, `stage_name`, `_control_expr`. `pipeline` is a reserved name. Single-trainer output is unchanged.
+- `fresnel/runtime/control.py`: `run:latest-<t>` prefers `<t>_final.pt`.
+- `fresnel/runtime/compare.py`: the trainer column joins all trainers with " → ".
+- `ui/src/api/types.ts` (`stage`, `stages`, `StageInfo`) and `ui/src/tabs/TrainingTab.tsx` (`StageStrip`).
+- `examples/graphs/arith_pipeline.json` (new): arithmetic → nano_gpt → sft 600 → grpo 150 → dpo 150, with the lens and DuckDB logger.
+- Tests:
+  - `tests/test_pipeline.py` (new, 5 tests): step axis and observer lifetime, checkpoint names and final status, stop skips later stages, bad stage names, the stage-aware `latest` ref.
+  - `tests/test_compile.py::TestPipeline` (5 tests).
+  - `tests/test_validate.py`: the two-process test now expects the chain error, plus chained-valid and transform-downstream tests.
+- Docs and plans:
+  - `ARCHITECTURE.md`: §6 table row; §14 amendment 11, with amendment 4 marked superseded.
+  - `ROADMAP.md`: the Phase 4 constraint line.
+  - `docs/nodes-and-codegen.md`, `docs/objectives.md` and `docs/training-tab.md` updated.
+  - `TODO.md` and `CLAUDE.md` §8.
+
+### Verification
+- pytest (whole suite), ruff and mypy (70 files) are green, and `npm run build` succeeds.
+- CPU smoke of `arith_pipeline.json` at 4 steps per stage, run through `fresnel run -f`:
+  - Steps 1–12 are continuous in DuckDB, with one run row.
+  - Checkpoints are `sft_/grpo_/dpo_{step,final}` plus `final.pt`.
+  - The status is `finished`, with all three stages `done`.
+
+### Key Decisions Made This Session
+- **One run, several stages.** This beats one run per stage because charts, pause and stop, and observers stay continuous. It is the user-approved contract change (§14.11).
+- **Each stage has its own optimizer and schedule.** Warmup and decay restart per stage, because DPO and GRPO want a different lr from SFT.
+- **Observers attach to the whole pipeline**, whichever stage's `steps` they are wired to. One list, which is simple. Per-stage observers can come later if anyone needs them.
+- **No transforms downstream of a stage yet.** Emitting transforms between stages is possible, but nothing needs it today.
+
+---
+
+## Session: 2026-11-30 (cont. 6) — Remote serving, per-node devices, tab gaps through Runs
+
+### Context
+The user approved the "2, 1, 3" plan: remote access first, then per-node GPU
+selection, then the remaining gaps in Canvas, Training, Inspector and Runs.
+MCP is skipped. Weight-space and Agent are for tomorrow. The user also asked
+for a brief README for GitHub that credits Claude. All code and docs below were
+written by Claude; the user wrote none of it.
+
+### Files Read
+- `fresnel/graph/ports.py`, `fresnel/nodes/{models,train,data}.py`: existing device params (choice kind)
+- `fresnel/lib/{models,train,tasks,data}.py`: where devices are resolved and tensors moved
+- `fresnel/runtime/{control,storage,compare}.py`: status writes, DuckDB schema, run summaries
+- `api/{main,runs,inspector,training}.py`: where to attach new endpoints
+- `ui/src/{App.tsx,api/*,store/useGraphStore.ts,components/{Inspector,Palette,Canvas}.tsx,tabs/*}`: UI integration points
+- `docs/*.md`: to update the affected docs in place
+
+### Files Created / Edited (all by Claude)
+- **Remote** (first half; see the cont. 5 follow-up for details): `api/serve.py` (new), `fresnel serve`,
+  token gate, `metrics_db()` puts the DB at `.fresnel/runs.duckdb`, `run -f` exits at the run's end,
+  `docs/install.md` and `docs/remote.md` (new), `tests/test_serve.py` (new).
+- `README.md`: replaced with a 36-word blurb, a credit line ("Built entirely by Claude (Opus 5.5)") and links.
+- **Devices**
+  - `fresnel/lib/devices.py` (new): `resolve_device(device, like)` handles `auto` and `inherit`; `list_devices()`; `memory_gb()`.
+  - `fresnel/graph/ports.py`: new ParamKind `device` with `DEVICE_PATTERN` validation.
+  - `fresnel/nodes/{models,data,train}.py`: switched to `ParamSpec("device")`. Model nodes default to `cpu`; data and trainer nodes default to `inherit`.
+  - `fresnel/lib/train.py`: the trainer inherits the model's device and logs an explicit move; logs `gpu_mem_gb` on CUDA; records the device in status.
+  - `fresnel/lib/{tasks,data}.py`: `inherit` means data stays on CPU.
+  - `fresnel/lib/models.py`: `resolve_device` moved out to `devices.py`.
+  - `fresnel/models.py`: façade exports `list_devices`.
+  - `api/system.py` (new): `GET /system/devices`.
+  - `api/inspector.py`: validates `device`.
+  - `examples/graphs/*.json`: trainer device set to `inherit`.
+  - UI: `components/DeviceSelect.tsx` (new); `Inspector.tsx` uses it for device params; `InspectorTab.tsx` gets an "on" picker; `api/client.ts` gets `devices()` and `inspectorDevice` merged into inspector POSTs.
+  - `tests/test_devices.py` (new).
+- **Canvas**
+  - `Palette.tsx`: search; Enter adds the first match.
+  - `useGraphStore.ts`: undo/redo history with coalescing.
+  - `Canvas.tsx`: keyboard shortcuts for undo/redo.
+  - `App.tsx`: ↶/↷ buttons; tab state moved to the new `store/useNavStore.ts`.
+- **Training**
+  - `fresnel/runtime/health.py` (new): 6 alert rules.
+  - `api/main.py`: `/metrics` returns `alerts`. Fixed a name clash: the `/health` route had shadowed the `health` module, which ruff caught.
+  - `TrainingTab.tsx`: Alerts banner, checkpoints row with "open in Inspector", accepts a run id from other tabs.
+  - `tests/test_health.py` (new).
+- **Inspector**
+  - `InspectorTab.tsx`: "vs" second checkpoint renders the view side by side; accepts a checkpoint from other tabs.
+- **Runs**
+  - `fresnel/runtime/meta.py` (new): tags, notes, archived in `<run>/meta.json`; `delete_run`, which refuses live runs.
+  - `storage.py`: `delete_run`.
+  - `compare.py`: rows carry the meta fields.
+  - `api/runs.py`: `PATCH /compare/runs/{id}/meta` and `DELETE /compare/runs/{id}`.
+  - `RunsTab.tsx`: filter, show archived, CSV export, expandable row (tags, notes, archive, delete, open in Training).
+  - `tests/test_meta.py` (new).
+- **Docs**
+  - `docs/device.md`: rewritten.
+  - Updated: `docs/{training-tab,runs-tab,inspector,ui-canvas,api,runtime,nodes-and-codegen,README}.md`.
+  - `ARCHITECTURE.md` §14: amendments 9 (`device` ParamKind) and 10 (serve, DB location, CORS).
+  - `TODO.md`: ticked remote, devices and tab gaps; added the transformers-install question.
+
+### Follow-up (same session): dependencies
+- User approved installing transformers: `pip install "transformers>=4.44"` into `.venv` gave 5.24.1; torch stayed at 2.15.0+cpu.
+- `requirements.txt` (new): mirrors `.[all,dev]` with version floors; comments explain the GPU torch index.
+- `pyproject.toml`: new `hf` extra (transformers), included in `all`; `httpx` added to `dev` because TestClient needs it.
+- `docs/install.md`: requirements.txt route; `hf` row; httpx noted.
+- `TODO.md`: the install question becomes the adapter task.
+- Full pytest and mypy pass afterwards.
+
+### Follow-up (same session): handoff to the server
+- The user interrupted the GPT-2 download, which **never started** (no `gpt2` in the HF cache), to continue on another machine in a new Claude session.
+- `CLAUDE.md`:
+  - §6 gains the install routes, `fresnel serve`, `run -f` and `FRESNEL_HOME`.
+  - New **§8 "Current state & handoff"** covers what exists, where the last session stopped (next task: the HF GPT-2 adapter and its intended shape), gotchas and working style. The next session should trim §8 once it has picked up.
+- `claude-setup/` (new):
+  - `README.md`: steps on the new machine.
+  - `restore.sh`: copies memory into `~/.claude/projects/<slug>/memory`; tested against a scratch config dir.
+  - `memory/`: copies of the auto-memory.
+- Auto-memory:
+  - `feedback_coding_restrictions.md` was rewritten. The stale "never run Python" rule is superseded; the current rule is "no training/GPU; tests and CPU smokes OK; ask before networked actions".
+  - New `project_server_move.md`.
+  - `MEMORY.md` index updated.
+- Before the push, checked: about 6 MB of git history, no secrets, no large binaries in the working tree. Nothing committed.
+
+### Follow-up (same session): WSP reference
+- Read the public repo Xananthium/Qwen3.8-Weight-Space-Programming (via a web-fetch agent).
+- `ROADMAP.md` Phase 9 gains a "Worked public example" note: its pipeline and math (rank-1 `W − α·u·cᵀ` on chosen MLP-down columns), its weak and mixed results, and the FRESNEL v0 plan (CPU, planted fault in the arithmetic model, held-out evaluation).
+- `CLAUDE.md` §8.3 now points to it.
+
+### Key Decisions Made This Session
+- **`device` is its own ParamKind, not a `choice`.** The real choices (`cuda:0..N`) depend on the server, so the canvas fills them from `/system/devices`. Validation checks syntax only, because the core stays torch-free.
+- **`inherit` is the default for trainers and datasets.** Picking a GPU on the model node is then enough. Datasets stay on CPU, and batches are moved per step.
+- **Health rules live in Python, not the UI.** They can be tested, they work headless, and the API serves them with the metrics. The rules are few and conservative on purpose.
+- **Notes and tags live in `meta.json` beside the run, not in DuckDB.** They travel with the run directory. Archive is the soft delete; delete is hard, confirmed, and refused while the run is live.
+- **Cross-tab hand-offs go through `useNavStore` intents**, so no tab imports another.
+- **No Hugging Face adapter yet.** It needs `pip install transformers`, which is networked, so the user decides.
+- Verified with the full pytest suite, ruff, mypy (69 files) and `npm run build`. A live smoke ran 12 CPU steps under `fresnel serve`, then exercised metrics + alerts, meta PATCH, checkpoint list, lens with `device=auto`, and DELETE.
+
+---
+
+## Session: 2026-11-30 (cont. 5) — Overnight build: Phase 1–4 working on CPU, Inspector 1–5, Runs tab, docs/
+
+### Context
+The user asked, before sleeping, for: every tab at least as a placeholder; enough for a
+small network to train on CPU (with GPU via a `device` setting); a build through Phase 4
+plus Inspector views 1–5; modular code; and a `docs/` folder written alongside the code
+so they can recreate each part. During the session they also asked for: a plan for
+distillation and custom objectives from papers; canvas screenshots plus a check of
+pause/resume/eject (the buttons were not showing); and the Runs tab built, with an
+explanation of what it is for. **All code this session was written by Claude.**
+
+### Files Read
+- `CLAUDE.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `TODO.md`: contract and rules before building.
+- `fresnel/**` (graph, nodes, registry, runtime, lib), `api/*`, `ui/src/**`: to extend them and to write the docs with accurate `path:line` pointers.
+- `tests/*`: existing contract, compile, and runtime tests.
+
+### Files Created / Edited (all by Claude)
+- **Library**: `fresnel/lib/tasks.py` (arithmetic task + dataset preview), `fresnel/lib/objectives.py`
+  (Objective protocol; SFT/DPO/GRPO), `fresnel/lib/rewards.py`, `fresnel/lib/inspector/`
+  (model adapter + lens, attention, patching, directions, weights), `fresnel/lib/train.py`
+  (TrainLoop drives objectives; samples/dataset artifacts), `fresnel/lib/models.py`
+  (`from_checkpoint`, `resolve_device`; ref resolution moved to runtime). Façades:
+  `fresnel/{inspector,rewards}.py` (new), `fresnel/{__init__,train,models,data}.py`.
+- **Nodes**: `fresnel/nodes/{train,models,data}.py` (SFT/DPO/GRPO, from_checkpoint, arithmetic), `fresnel/nodes/rewards.py` (new), `fresnel/graph/ports.py` (`REWARD`), `fresnel/registry.py`.
+- **Runtime**: `fresnel/runtime/storage.py`: short-lived DuckDB connections + lock retry (**fixes live-metric reads failing while a run is training**) and `flush` reconnecting (it used to drop rows). `fresnel/runtime/control.py`: `resolve_run_ref`, `latest_run(before=)`. `fresnel/runtime/compare.py` (new): run summaries, lineage, param diff. `fresnel/runtime/launch.py`.
+- **API**: `api/main.py` (+WS reads inside `with storage:`, routers), `api/inspector.py`, `api/training.py`, `api/runs.py` (`/compare/*`), `api/store.py` (serves `examples/graphs/` read-only).
+- **UI**: tab registry (`ui/src/tabs/registry.ts`). Canvas (`Canvas`, `FresnelNode`, `Palette`, `Inspector`, `RunPanel`, `RunControls`, `EjectModal`, `MetricChart`, `LogitLensPanel`, `ui.tsx`). Tabs: `TrainingTab`, `InspectorTab` + `ui/src/inspector/*View.tsx` + `views.ts`, `RunsTab` (new), and `Placeholders` (Weight-space, Agent). `ui/vite.config.ts`: **`ws: true` on the `/api` proxy** (without it the run WebSocket never connected, status showed "unknown", and the control buttons stayed disabled). The old chart/layout components were removed.
+- **Examples**: `examples/graphs/arith_{sft,grpo,dpo}.json`.
+- **Tests**: `tests/test_{objectives,inspector,api_tabs,storage,compare}.py` (new), `tests/test_contract.py`. 289 pass; ruff and mypy (strict) are clean; `npm run build` passes.
+- **Docs** (new, docs-alongside-code rule): `docs/README.md` (index) + `overview`, `library`, `objectives` (includes the Phase 4b distillation recipe), `nodes-and-codegen`, `runtime`, `api`, `ui-canvas`, `training-tab`, `inspector`, `runs-tab`, `placeholder-tabs`, `device`. Each ends with `## Your notes`.
+- `CLAUDE.md` §1/§1b (role change + docs rule). `ROADMAP.md` (Phase 4b: distillation / self-distillation / paper objectives). `ARCHITECTURE.md` §14 (contract amendments, flagged). `TODO.md` (rewritten). `README.md` (status).
+- `mockui/{v2,training,wsp}.html` (from earlier in the day).
+
+### Verified in a real (headless) browser
+Canvas run → pause at step 34 (`paused.pt` written, step frozen) → resume → stop at step 145 (`final.pt`) → eject shows the run's `run.py`. Training-tab controls are the same. Runs tab: lineage `grpo1 ← sft1`, overlay, and diff. Only CPU smoke runs; no long training.
+
+### Key Decisions Made This Session
+- Trainers are **objectives** plugged into one `TrainLoop`, so pause/checkpoint/observer invariants hold for every trainer.
+- Multi-stage pipelines are chained graphs (`run:latest-sft`), not several process nodes in one graph (kept the §6 rule).
+- Lineage is derived from run directories. There is no experiments table.
+- DuckDB stays (zero-infra); concurrency is solved with short-lived connections, not a server.
+- Known gaps (in TODO): `fresnel run -f` hang, cwd-relative DB path, TRL adapter, Distill objective, GPU untested.
+
+### Follow-up (same session)
+- `docs/install.md` (new, Claude): requirements, pip extras, GPU torch note, UI install, run commands. Indexed in `docs/README.md`.
+- Answered: per-node device selection, remote GPU over SSH, agent/MCP plan, and what is left per tab. Proposals await the user's yes/no; no code changed.
+
+---
+
+## Session: 2026-11-30 (cont. 4) — Training tab mock; Training vs Inspector
+
+### Context
+The user asked how the Inspector differs from the Training tab, then for a training tab mock.
+Agreed definition: **Training** is one live run over time (data, rewards, losses, RL
+health, interp observers summarized over steps). **Inspector** is one model at one
+moment, in depth (any HF model, mid-run checkpoint, or WSP-edited checkpoint; interp
+tools on chosen prompts; no training). They link: a Training checkpoint opens in the Inspector, and
+WSP edits what the Inspector found.
+
+### Files Created / Edited (all by Claude)
+- `mockui/training.html` (new): a SFT → GRPO (RLVR) pipeline, TRL trainer picker, reward
+  functions (verifiable, regex, agent-written), a dataset sample and length histogram, six
+  charts (reward ± sd, reward per function, loss, KL with alert, entropy, completion
+  length), a generations table with per-reward scores and a flagged reward-hack row, interp
+  during training (logit-lens layer × step, attention entropy), a Monitor agent alert with
+  actions, checkpoints → Inspector, and a W&B link. The data is illustrative.
+
+---
+
+## Session: 2026-11-30 (cont. 3) — TRL training phase, swarms parked, WSP mock
+
+### Context
+The user (1) described swarms (distinct from in-agent sub-agents, scaling to thousands,
+using Hugging Face, "Legion", a GitHub repo, and a "message group repo") and said they
+are still learning about them, so record but **keep out of the current plan**;
+(2) asked for training to cover the whole TRL toolbox (SFT, DPO, PPO, GRPO, RLVR,
+RLHF, …) with dataset → reward → loss visualization and W&B; (3) asked for a mock of a
+simple WSP tab.
+
+### Files Created / Edited (all by Claude)
+- `ROADMAP.md`: new **Phase 4: Training breadth (TRL)** covering per-trainer nodes,
+  reward nodes, `TrainerCallback` integration, dataset/reward/RL-health/generations
+  views, and first-class W&B. Post-v1 phases renumbered: tracking 5, MCP 6, agent 7,
+  accessibility 8, **WSP 9**. **Phase 10, swarms**, is rewritten as ⛔ NOT IN THE CURRENT
+  PLAN, recording the user's notes only. Cross-references fixed.
+  Note: earlier `updates.md` entries refer to the old numbering (WSP = 8, swarms = 9).
+- `CLAUDE.md` §4 and key-docs row, `TODO.md`, memory: synced to the new numbering.
+- `mockui/wsp.html` (new): the WSP tab. It shows goal, target, an enforced forward-pass
+  budget, agent lanes, and hypotheses. The program graph runs Load → Probe → Capture →
+  Extract direction → Locate → Project out → agent-written Loop score → Evaluate →
+  Export. It also has a ΔW heatmap with per-layer norms and stats, a metrics workspace
+  with a selectable metric (agent-written metric marked) and a base vs edited plot, a
+  scoreboard, side-by-side replay, generated code, and Accept / Try α / Discard. The
+  data is illustrative.
+
+### Key Decisions Made This Session
+- TRL trainers integrate through `TrainerCallback`, because TRL owns the loop. Codegen and
+  pause-checkpoint invariants still hold.
+- Swarms stay parked until the user brings the design.
+
+---
+
+## Session: 2026-11-30 (cont. 2) — v2 mock + weight-space programming phases
+
+### Context
+The user asked for a mock of the post-v1 product, then introduced the "main thing":
+**weight-space programming (WSP)**. In WSP, agents analyze a target model, then
+write and run scripts that edit its weights directly without training. The user wants the edit
+program shown as nodes, ΔW heatmaps and variance, a separate metrics area
+(including agent-written metrics), scoreboards, and a swarm view. Claude researched WSP
+(MIT CSAIL "Sparks of Weight-Space Programming", follow-ups, TabbyML
+playground). The user said swarms and engines come next and they have ideas for them.
+
+### Files Read
+- Web: DataCamp, TabbyML playground, arXiv 2611.08070, The Register, MindStudio,
+  EPFL EEG/ECG study (Snowflake post returned 403)
+
+### Files Created / Edited (all by Claude)
+- `mockui/v2.html` (new): post-v1 mock with a canvas showing agent-added nodes, a
+  model inspector (logit-lens grid, attention heads, residual norms), and an
+  agent panel with sub-agents, a tool-call feed, and a git diff with merge/discard.
+  The old mock files are unchanged.
+- `ROADMAP.md`: Phase 8 (WSP with an agent: what it is, `wsp.*` node family,
+  five-part tab, safety rails, done-when), Phase 9 (swarms, a placeholder
+  pending the user's design), and WSP open questions.
+- `CLAUDE.md`: key-docs row and the §4 "After v1" summary now cover Phases 4–9.
+- `TODO.md`: added WSP mock and Phase 9 tasks.
+
+### Key Decisions Made This Session
+- A WSP program is a FRESNEL graph. It reuses codegen and eject instead of being a
+  separate system.
+- Edits are always new checkpoints plus a stored ΔW and a commit, so they are reversible. The
+  forward-pass budget is enforced by the runtime.
+- Phase 9 is left deliberately unwritten until the user gives their swarm and engine ideas.
+
+---
+
+## Session: 2026-11-30 (cont.) — role change + post-v1 agent roadmap
+
+### Context
+After `/init`, the user asked to find the old mock UI, code, and design. Claude
+found them and sent screenshots. Then the user gave three-line and five-line project
+summaries. The user then set two changes:
+1. **Role change.** "I don't really care about learning to code because I'm doing
+   it separately. What I want is to build a very good tool with your help."
+   Claude now writes the implementation.
+2. **Post-v1 vision.** A Claude-like agent harness with sub-agents, alongside
+   manual use (manual, assisted, or automated), a "plugin for Claude", live windows
+   showing code and repo changes, and git-style tracking of everything the agent changes.
+   The user also asked whether experiment tracking exists. Answer: the basics do (run
+   dirs with graph, run.py, and status, plus DuckDB runs/metrics/artifacts/alerts tables).
+   Comparison, tags, and code provenance do not.
+
+The user said a "most important thing" is still to come. It has not been given yet.
+
+### Files Read
+- `mockui/*` (rendered to PNG with headless Chrome in the scratchpad, sent to user)
+- `reference/` tree, `git show --stat 595f301 / 5f7a406`: to locate old code and specs
+- `fresnel/runtime/control.py` (`RunDirs`), `fresnel/runtime/storage.py`: to confirm what tracking exists
+- `ROADMAP.md`, memory files: before editing
+
+### Files Created / Edited (all by Claude)
+- `ROADMAP.md`: added "After v1" with the design rule (agents use the same surface
+  as humans) and Phases 4–7: git-backed tracking/provenance/comparison, an MCP
+  server, the in-app agent and sub-agents with autonomy levels and an activity/diff
+  view, and accessibility. Also added open questions. The learning track was left in place.
+- `CLAUDE.md`: rewrote §1 (Claude writes implementation, still pushes back,
+  never runs training, verifies with tests/lint). Added `ROADMAP.md` to key docs.
+  Added an "After v1" summary to §4.
+- `TODO.md`: replaced the reference-pass/rebuild plan with current priorities.
+- Memory: rewrote `feedback_claude_role.md`, extended `project_fresnel_direction.md`,
+  updated the `MEMORY.md` index.
+
+### Key Decisions Made This Session
+- Retired the "user writes all code" rule and the `phase0-start` rebuild plan.
+- Agent layer is post-v1, ordered: tracking → MCP → in-app agent → accessibility.
+  Tracking comes first because agent work needs provenance and reviewable diffs.
+- The branch question (make `reference/phase0` the main line) is left to the user.
+
+---
+
+## Session: 2026-11-30 (/init — CLAUDE.md commands + code map)
+
+### Context
+User ran `/init`. CLAUDE.md already existed, so I extended it instead of
+replacing it.
+
+### Files Read
+- `CLAUDE.md`, `README.md`, `pyproject.toml`: existing guidance, dev commands, tool config
+- `ui/package.json`, `ui/vite.config.ts`: UI scripts, dev port, `/api` proxy
+- `fresnel/cli.py`, `fresnel/train.py`, `api/main.py`, `fresnel/runtime/launch.py`, `tests/conftest.py`: CLI surface, façade pattern, API role, launch path, registry fixture
+- `ARCHITECTURE.md` (§2–3, headings), `TODO.md`: layering and execution model
+
+### Files Created / Edited
+- `CLAUDE.md` (Claude): added the standard `/init` header; added §6 Commands
+  (pytest/single test/ruff/mypy, `fresnel` CLI, uvicorn, Vite) and §7 Code map
+  (layering, façade vs `lib/`, node→registry→compile path, launch path, runtime
+  channels, UI stores, what each test file covers). §1–§5 unchanged.
+- `updates.md` (Claude): this entry.
+
+### Key Decisions Made This Session
+- Kept the role contract (§1) as the first section. Commands and the code map
+  go after it, so §1 still overrides default behavior.
+
+---
+
 ## Session: 2026-10-29 (project reset — reframe, role change, restructure)
 
 ### Context

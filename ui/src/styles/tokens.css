@@ -1,20 +1,40 @@
+/* Design tokens — lifted from mockui/ so the real UI and the prototype
+   stay one visual system. Change a value here, not in a component. */
 :root {
+  /* Warm archival off-white. Never pure white, never dark by default:
+     this tool is read for hours, and #FFF under a grid overlay buzzes. */
   --bg:        #FAF9F5;
-  --char:      #141413;
-  --accent:    #a2bffe;
-  --dim:       rgba(20, 20, 19, 0.4);
-  --dim2:      rgba(20, 20, 19, 0.15);
-  --grid:      rgba(20, 20, 19, 0.055);
-  --border:    2px solid #141413;
-  --border-sm: 1px solid #141413;
-  --border-h:  3px solid #141413;
-  --serif:     'Lora', Georgia, serif;
-  --mono:      'JetBrains Mono', 'Fira Code', monospace;
+  --char:      #141413;  /* deep muted charcoal — borders and text */
+  --accent:    #a2bffe;  /* pastel blue — active states only, used sparingly */
+  --accent-dk: #6a8fd4;
 
-  /* health colors */
-  --health-0:  #ffffff;
-  --health-1:  #4ade80;   /* green */
-  --health-2:  #facc15;   /* yellow */
-  --health-3:  #fb923c;   /* orange */
-  --health-4:  #f87171;   /* red */
+  --dim:    rgba(20, 20, 19, 0.4);
+  --faint:  rgba(20, 20, 19, 0.2);
+  --wash:   rgba(20, 20, 19, 0.055);
+  --glass:  rgba(250, 249, 245, 0.72);
+  --accent-wash: rgba(162, 191, 254, 0.14);
+
+  --border:   2px solid var(--char);
+  --border-h: 3px solid var(--char);
+  --border-l: 1px solid var(--char);
+
+  /* 28px grid. Everything aligns to it; that is what makes the layout read
+     as deliberate rather than merely square. */
+  --grid-size: 28px;
+  --grid-line: rgba(20, 20, 19, 0.055);
+
+  --serif: 'Lora', Georgia, serif;
+  --mono:  'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+  --topbar-h:   44px;
+  --palette-w:  212px;
+  --inspector-w: 280px;
+
+  /* Health scale: white -> green -> yellow -> orange -> red.
+     Every metric in FRESNEL carries one of these. */
+  --h-idle:  #FAF9F5;
+  --h-good:  #4caf50;
+  --h-warn:  #f5c542;
+  --h-high:  #f5a623;
+  --h-bad:   #d64545;
 }

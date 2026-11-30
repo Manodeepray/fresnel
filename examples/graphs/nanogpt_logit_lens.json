@@ -1,0 +1,130 @@
+{
+  "fresnel_version": "0.1",
+  "id": "01JD0NANOGPT0LOGITLENS001",
+  "name": "nanogpt + logit lens",
+  "created_at": "2026-10-29T00:00:00Z",
+  "nodes": [
+    {
+      "id": "data",
+      "type": "data.char_dataset",
+      "params": {
+        "path": "examples/data/tinyshakespeare.txt",
+        "block_size": 128,
+        "split": 0.9
+      },
+      "pos": [
+        80,
+        160
+      ]
+    },
+    {
+      "id": "model",
+      "type": "models.nano_gpt",
+      "params": {
+        "n_layer": 4,
+        "n_head": 4,
+        "d_model": 128,
+        "block_size": 128,
+        "device": "cpu"
+      },
+      "pos": [
+        380,
+        160
+      ]
+    },
+    {
+      "id": "train",
+      "type": "train.loop",
+      "params": {
+        "steps": 500,
+        "batch_size": 16,
+        "lr": 0.001,
+        "warmup_steps": 50,
+        "eval_every": 100,
+        "checkpoint_every": 250,
+        "device": "inherit"
+      },
+      "pos": [
+        700,
+        160
+      ]
+    },
+    {
+      "id": "lens",
+      "type": "interp.logit_lens",
+      "params": {
+        "every": 50,
+        "top_k": 5,
+        "layers": "all"
+      },
+      "pos": [
+        1040,
+        60
+      ]
+    },
+    {
+      "id": "log",
+      "type": "logging.duckdb",
+      "params": {
+        "db": "runs.duckdb",
+        "every": 1
+      },
+      "pos": [
+        1040,
+        220
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "data",
+        "dataset"
+      ],
+      "to": [
+        "model",
+        "dataset"
+      ]
+    },
+    {
+      "from": [
+        "data",
+        "dataset"
+      ],
+      "to": [
+        "train",
+        "dataset"
+      ]
+    },
+    {
+      "from": [
+        "model",
+        "model"
+      ],
+      "to": [
+        "train",
+        "model"
+      ]
+    },
+    {
+      "from": [
+        "train",
+        "steps"
+      ],
+      "to": [
+        "lens",
+        "steps"
+      ]
+    },
+    {
+      "from": [
+        "train",
+        "steps"
+      ],
+      "to": [
+        "log",
+        "steps"
+      ]
+    }
+  ]
+}

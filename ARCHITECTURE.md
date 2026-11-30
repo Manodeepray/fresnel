@@ -251,7 +251,7 @@ diffable, shareable.
 | Unknown node type | not in the registry |
 | Bad param | wrong type, outside `min`/`max`, not in `choices` |
 | Fan-in on a non-stream port | two edges into one input |
-| Multiple `ProcessNode`s | v1 allows exactly one per graph |
+| Multiple `ProcessNode`s | Allowed only as a chain of stages, each depending on the previous (`a.model → b.model`); see §14 amendment 11 |
 | Orphan observer | `ObserverNode` not connected to a `STEP_STREAM` |
 
 Validation runs on every canvas edit (cheap, live feedback) and again before
@@ -528,3 +528,76 @@ corner.
 Steps 1–4 contain no ML code at all. That is intentional: the hard, most
 load-bearing part of this system is the contract, and it can be built and fully
 tested without a GPU.
+
+---
+
+## 14. Amendments — 2026-11-30 (overnight build)
+
+These changed or extended the contract above. Each one is additive: no existing
+graph or node breaks. Details are in `docs/`.
+
+1. **Node set grew beyond six (§10).** It now includes `train.sft`, `train.dpo`,
+   `train.grpo` (+ `train.loop`), `models.from_checkpoint`, `rewards.*`, and
+   `data.arithmetic`. Run `fresnel nodes` for the full list.
+2. **New port type `reward` (§4).** Reward nodes are TransformNodes that output
+   `reward`. GRPO takes up to three (`reward`, `reward_2`, `reward_3`) and sums them, weighted.
+3. **Objective protocol** (`fresnel/lib/objectives.py`). `TrainLoop` owns the
+   loop, checkpointing, control, and observers. An objective supplies
+   `bind` / `step` / `describe` → `ObjectiveOutput` (loss, metrics, samples).
+   SFT, DPO, and GRPO are objectives, so the §9 runtime invariants hold for every trainer by construction.
+4. *(Superseded by 11 for in-graph pipelines; cross-graph chaining still works.)*
+   **Still one ProcessNode per graph** (§6 validation), but several process
+   node *types* exist. Pipelines (SFT → GRPO) are separate graphs chained by
+   `models.from_checkpoint` with `run:<id>[/<tag>]` or `run:latest-<trainer>`
+   refs. Resolution lives in `fresnel/runtime/control.py` (`resolve_run_ref`,
+   `latest_run`), which is torch-free.
+5. **Checkpoint format**: `{"step", "model", "optimizer", "config", "model_class", "model_config", "vocab", "run_id", ...}`, enough to rebuild the model with no graph, at
+   `runs/<id>/checkpoints/{step<N>,paused,final}.pt`.
+6. **Storage connections are short-lived (§9).** DuckDB allows one process per
+   file. The trainer opens per flush and retries on lock, so the API can read
+   live. A persistent connection is opt-in (`hold=True`).
+7. **API additions**: `/inspector/*` (views 1–5 over checkpoints),
+   `/compare/*` (Runs tab), `/runs/{id}/dataset|samples` (Training tab). The
+   `GraphStore` also serves `examples/graphs/` read-only.
+8. **Inspector library** (`fresnel/lib/inspector/`, façade `fresnel.inspector`):
+   a model adapter + `Cache`. Views are functions returning JSON-ready dicts.
+9. **New param kind `device` (§3)**, flagged as a contract change. Values are
+   `inherit|auto|cpu|mps|cuda[:N]`, validated by regex in `ParamSpec.check`.
+   Trainers and datasets default to `inherit` (train where the model is; data
+   stays on CPU). Model nodes default to `cpu`. Torch-side semantics are in
+   `fresnel/lib/devices.py`; the available devices come from
+   `GET /api/system/devices`. See `docs/device.md`.
+10. **Serving (§9).** `fresnel serve` puts the API under `/api` and the built UI
+   at `/` on one port. It binds to loopback by default; any other host requires a
+   token. The metrics DB now lives at `<FRESNEL_HOME>/runs.duckdb` (relative DB
+   paths resolve against the home). CORS allows only the Vite dev origin. See
+   `docs/remote.md`.
+11. **Multi-stage training in one graph** (2026-11-30, user-approved; supersedes
+   the one-ProcessNode rule of 4 and §6). Trainers have a `model` output (the
+   trained model, emitted as the attribute `<stage>.model` via the new
+   `ProcessNode.output_attrs`). Validation accepts several process nodes when
+   each depends on the one before it; it rejects unchained trainers and any
+   transform that reads a stage's output. Compile emits one
+   `fresnel.train.Pipeline([...], control=...)`, then each stage as
+   `<name> = fresnel.train.<t>(prev.model, ..., stage=pipeline.stage("<name>"))`
+   / `<name>.start()` (new `ProcessNode.stage_arg`). Stages share one run, one
+   control channel, one continuous step axis, one observer lifetime (observers
+   wired to *any* stage watch all of them), and one status file carrying
+   `stage`, `stage_step`/`stage_steps` and `stages[]`. The compiler passes
+   `steps=[...]` so the run's total is known from step 1. Each stage keeps its
+   own optimizer and schedule.
+   Checkpoints are `<stage>_step<N>.pt` / `<stage>_final.pt`, plus run-level
+   `final.pt` after the last stage. `run:latest-<trainer>` resolves to
+   `<trainer>_final.pt` when the run has one. Single-trainer graphs compile
+   exactly as before. See `docs/nodes-and-codegen.md` and `docs/objectives.md`.
+12. **Agent surface (Phases 6–7 v0)**, flagged as a contract change. New
+   package `fresnel/agent/` (tools, loop, providers) and router `api/agent.py`.
+   Tools are a `@tool` registry with a risk level (`read` | `edit` | `act`);
+   each wraps a public FRESNEL function (`GraphStore`, `compile_graph`,
+   `launch`, `ControlFile`, `Storage`), so there is no agent-only back door.
+   Autonomy `suggest | ask | auto` gates them; `act` always asks in v0.
+   Sessions are JSON at `<FRESNEL_HOME>/agent/<id>.json`. Providers are any
+   OpenAI-compatible chat API (OpenRouter, OpenAI, Azure OpenAI, custom URL),
+   configured in `.env`; keys never leave the server. `GraphStore` moved from
+   `api/store.py` to `fresnel/runtime/graphstore.py`. New extra `agent`
+   (httpx, python-dotenv). See `docs/agent.md`.

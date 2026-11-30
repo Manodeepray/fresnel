@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRESNEL — Weight-Space Programming (mock)</title>
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#FAF9F5; --ink:#141413; --accent:#a2bffe; --accent-ink:#3d5fb0; --muted:#8a877d; --line:#d9d6cc;
+          --ok:#4caf6a; --warn:#e8a33d; --bad:#d9534f; --serif:'Lora',Georgia,serif; --mono:'JetBrains Mono',ui-monospace,monospace; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:11px/1.45 var(--mono); height:100vh; overflow:hidden; display:grid; grid-template-rows:46px 1fr; }
+  .label { font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
+  h2 { font:600 15px var(--serif); }
+  .sub { color:var(--muted); font-size:10px; }
+  .btn { border:1.5px solid var(--ink); background:var(--bg); padding:4px 10px; font:600 10px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+  .btn.dark { background:var(--ink); color:var(--bg); } .btn.blue { background:var(--accent); }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; }
+  .pulse { animation:pulse 1.4s infinite; } @keyframes pulse { 50% { opacity:.3; } }
+
+  header { display:flex; align-items:center; gap:14px; padding:0 16px; border-bottom:2px solid var(--ink); }
+  .logo { font:600 19px var(--serif); }
+  .tabs { display:flex; border:1.5px solid var(--ink); }
+  .tabs span { padding:4px 12px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; border-right:1px solid var(--ink); }
+  .tabs span:last-child { border-right:0; } .tabs .on { background:var(--ink); color:var(--bg); }
+  .spacer { flex:1; }
+
+  main { display:grid; grid-template-columns:230px 1fr 360px; min-height:0; }
+  aside.left { border-right:2px solid var(--ink); padding:12px; display:flex; flex-direction:column; gap:14px; overflow:hidden; }
+  .card { border:1.5px solid var(--ink); padding:8px; background:#fff; }
+  .goal p { font:13px/1.35 var(--serif); margin-top:3px; }
+  .kv { display:flex; justify-content:space-between; padding:2px 0; border-bottom:1px dashed var(--line); }
+  .meter { height:9px; border:1.5px solid var(--ink); margin-top:4px; background:linear-gradient(90deg,var(--accent) 0 62%,transparent 62%); }
+  .lane { display:grid; grid-template-columns:72px 1fr; align-items:center; gap:6px; margin:5px 0; }
+  .lane .track { height:14px; position:relative; border-bottom:1px solid var(--line); }
+  .lane .seg { position:absolute; top:2px; height:10px; border:1px solid var(--ink); }
+
+  section.center { display:grid; grid-template-rows:282px 1fr; min-height:0; }
+  .graph { position:relative; border-bottom:2px solid var(--ink); background-image:radial-gradient(circle,#cfccc2 1px,transparent 1px); background-size:18px 18px; overflow:hidden; }
+  .graph .hd { position:absolute; left:14px; top:10px; right:14px; display:flex; justify-content:space-between; }
+  .node { position:absolute; width:138px; border:2px solid var(--ink); background:var(--bg); box-shadow:3px 3px 0 var(--ink); }
+  .node .t { display:flex; justify-content:space-between; padding:4px 7px; border-bottom:1.5px solid var(--ink); font:600 12px var(--serif); }
+  .node .t i { font:500 8px var(--mono); color:var(--muted); font-style:normal; padding-top:3px; letter-spacing:.08em; }
+  .node .b { padding:4px 7px; font-size:9.5px; color:#444; min-height:30px; }
+  .node .st { position:absolute; top:-9px; right:-9px; width:18px; height:18px; border-radius:50%; border:1.5px solid var(--ink); background:var(--bg);
+              font-size:10px; display:grid; place-items:center; }
+  .node.done .st { background:var(--ink); color:var(--bg); }
+  .node.run { box-shadow:3px 3px 0 var(--accent); border-color:var(--accent-ink); }
+  .node.run .t { background:var(--accent); }
+  .node.todo { opacity:.55; border-style:dashed; box-shadow:none; }
+  .node.new .tag { position:absolute; top:-16px; left:-2px; background:var(--accent); border:1.5px solid var(--accent-ink); font-size:8.5px; padding:0 5px; }
+  svg.wires { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
+
+  .lower { display:grid; grid-template-columns:1fr 1fr; min-height:0; }
+  .pane { padding:12px 14px; overflow:hidden; display:flex; flex-direction:column; gap:8px; }
+  .pane + .pane { border-left:2px solid var(--ink); }
+  .heat { display:grid; grid-template-columns:30px repeat(32,1fr); gap:1px; }
+  .heat .ly { color:var(--muted); font-size:9px; line-height:9px; }
+  .heat .ly.on { color:var(--ink); font-weight:700; }
+  .heat div.c { height:9px; }
+  .bars { display:flex; align-items:flex-end; gap:3px; height:48px; border-bottom:1.5px solid var(--ink); }
+  .bars div { flex:1; background:var(--line); } .bars div.on { background:var(--ink); }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .stat { border:1.5px solid var(--ink); padding:5px 7px; background:#fff; }
+  .stat b { display:block; font:600 16px var(--serif); }
+  .chips { display:flex; gap:5px; flex-wrap:wrap; }
+  .chip { border:1px solid var(--ink); padding:1px 7px; font-size:9.5px; background:var(--bg); }
+  .chip.on { background:var(--ink); color:var(--bg); } .chip.agent { border-style:dashed; border-color:var(--accent-ink); color:var(--accent-ink); }
+  svg.plot { width:100%; height:240px; border:1.5px solid var(--ink); background:#fff; }
+
+  aside.right { border-left:2px solid var(--ink); display:flex; flex-direction:column; min-height:0; }
+  .block { padding:12px 14px; border-bottom:2px solid var(--ink); }
+  table { width:100%; border-collapse:collapse; margin-top:6px; }
+  th { text-align:left; font-weight:500; color:var(--muted); font-size:9px; letter-spacing:.1em; text-transform:uppercase; border-bottom:1.5px solid var(--ink); padding:3px 0; }
+  td { padding:4px 0; border-bottom:1px dashed var(--line); }
+  td.up { color:var(--ok); font-weight:700; } td.dn { color:var(--bad); font-weight:700; }
+  .replay { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+  .replay div { border:1.5px solid var(--ink); padding:6px; font:11px/1.4 var(--serif); height:118px; overflow:hidden; background:#fff; }
+  .replay .loop { background:#fbe9e8; }
+  .code { font:9.5px/1.5 var(--mono); background:#fff; border:1.5px solid var(--ink); padding:6px 8px; white-space:pre; overflow:hidden; color:#333; }
+  .code .k { color:var(--accent-ink); }
+  .actions { display:flex; gap:6px; padding:10px 14px; margin-top:auto; border-top:2px solid var(--ink); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">FRESNEL</div>
+  <div class="tabs"><span>Canvas</span><span>Training</span><span>Inspector</span><span class="on">Weight-space</span><span>Runs</span></div>
+  <div class="spacer"></div>
+  <span class="label">target</span> <b>tiny-lm-0.8B</b> · ckpt <b>base@a17f</b> → <b>edit@e3c2</b> <span class="label">(new checkpoint, base untouched)</span>
+  <button class="btn">⇪ Eject program.py</button>
+  <button class="btn dark">↺ Revert ΔW</button>
+</header>
+
+<main>
+  <!-- LEFT: goal, budget, agents -->
+  <aside class="left">
+    <div class="card goal">
+      <div class="label">Goal (plain language)</div>
+      <p>"Stop the model getting stuck in repetition loops, without hurting accuracy."</p>
+    </div>
+    <div>
+      <div class="label">Target network</div>
+      <div class="kv"><span>arch</span><span>decoder · 24 layers</span></div>
+      <div class="kv"><span>params</span><span>812 M</span></div>
+      <div class="kv"><span>probe set</span><span>200 prompts</span></div>
+      <div class="kv"><span>held-out eval</span><span>500 prompts</span></div>
+    </div>
+    <div>
+      <div class="label">Forward-pass budget · enforced by runtime</div>
+      <div class="meter"></div>
+      <div class="kv" style="border:0"><span>31 / 50 used</span><span>19 left</span></div>
+    </div>
+    <div>
+      <div class="label">Agents on this program</div>
+      <div class="lane"><span>Analyst</span><div class="track"><span class="seg" style="left:0;width:45%;background:var(--accent)"></span></div></div>
+      <div class="lane"><span>Editor</span><div class="track"><span class="seg" style="left:40%;width:32%;background:var(--ink)"></span></div></div>
+      <div class="lane"><span>Evaluator</span><div class="track"><span class="seg" style="left:70%;width:22%;background:repeating-linear-gradient(45deg,var(--accent) 0 3px,#fff 3px 6px)"></span></div></div>
+      <div class="lane"><span>Metric dev</span><div class="track"><span class="seg" style="left:55%;width:15%;background:#fff;border-style:dashed"></span></div></div>
+      <div class="sub" style="margin-top:4px">probe → hypothesis → edit → eval, in parallel lanes</div>
+    </div>
+    <div class="card">
+      <div class="label">Hypotheses</div>
+      <div class="kv"><span><span class="dot" style="background:var(--ok)"></span> loop direction in MLP out</span><span>kept</span></div>
+      <div class="kv"><span><span class="dot" style="background:var(--bad)"></span> single attention head</span><span>dropped</span></div>
+      <div class="kv" style="border:0"><span><span class="dot pulse" style="background:var(--accent-ink)"></span> layer-norm scale</span><span>testing</span></div>
+    </div>
+  </aside>
+
+  <!-- CENTER: program graph + delta + metrics -->
+  <section class="center">
+    <div class="graph" id="graph">
+      <div class="hd"><span class="label">WSP program · written by agent · each node = one library call · compiles to program.py</span>
+        <span class="label">✓ done · ● running · ○ queued</span></div>
+      <svg class="wires" id="wires"></svg>
+
+      <div class="node done" id="a" style="left:22px;top:46px"><span class="st">✓</span><div class="t">Load model <i>IO</i></div><div class="b">base@a17f · fp16</div></div>
+      <div class="node done" id="b" style="left:192px;top:46px"><span class="st">✓</span><div class="t">Probe <i>INFER</i></div><div class="b">200 prompts · 24 passes<br>tag looping vs clean</div></div>
+      <div class="node done" id="c" style="left:362px;top:46px"><span class="st">✓</span><div class="t">Capture <i>ACTS</i></div><div class="b">MLP out · L10–L22</div></div>
+      <div class="node done" id="d" style="left:532px;top:46px"><span class="st">✓</span><div class="t">Extract direction <i>VEC</i></div><div class="b">mean(loop) − mean(clean)<br>‖v‖=1 · per layer</div></div>
+      <div class="node done" id="e" style="left:702px;top:46px"><span class="st">✓</span><div class="t">Locate <i>FIND</i></div><div class="b">L15, L19 · top-64 cols<br>by |W·v|</div></div>
+
+      <div class="node run" id="f" style="left:702px;top:166px"><span class="st pulse">●</span><div class="t">Project out <i>EDIT</i></div><div class="b">W ← W − α·v vᵀW<br>α=1.0 · 131k weights</div></div>
+      <div class="node todo new" id="g" style="left:532px;top:166px"><span class="tag">✦ agent-written op</span><span class="st">○</span><div class="t">Loop score <i>METRIC</i></div><div class="b">repeat n-gram rate<br>per 1k tokens</div></div>
+      <div class="node todo" id="h" style="left:362px;top:166px"><span class="st">○</span><div class="t">Evaluate <i>EVAL</i></div><div class="b">held-out 500 · 7 passes</div></div>
+      <div class="node todo" id="i" style="left:192px;top:166px"><span class="st">○</span><div class="t">Export <i>IO</i></div><div class="b">edit@e3c2 + ΔW.safetensors</div></div>
+    </div>
+
+    <div class="lower">
+      <div class="pane">
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <h2>What changed — ΔW</h2><span class="sub">|ΔW| · layer × column block · MLP out</span>
+        </div>
+        <div class="heat" id="heat"></div>
+        <div class="label">‖ΔW‖ per layer</div>
+        <div class="bars" id="bars"></div>
+        <div class="stats">
+          <div class="stat"><span class="label">changed</span><b>0.016%</b></div>
+          <div class="stat"><span class="label">weights</span><b>131 k</b></div>
+          <div class="stat"><span class="label">rank of ΔW</span><b>1</b></div>
+          <div class="stat"><span class="label">var ratio</span><b>0.97</b></div>
+        </div>
+      </div>
+      <div class="pane">
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <h2>Metrics workspace</h2><span class="sub">selection: L19 · col 1,024–1,088</span>
+        </div>
+        <div class="chips">
+          <span class="chip on">direction activation / token</span><span class="chip">ΔW spectrum</span><span class="chip">weight variance</span>
+          <span class="chip">KL base→edit</span><span class="chip agent">✦ loop_score()</span><span class="chip">+ new metric</span>
+        </div>
+        <div class="label">activation along v · layer 19 · per token</div><svg class="plot" id="plot" viewBox="0 0 400 180" preserveAspectRatio="none"></svg>
+        <div class="sub">■ base &nbsp; <span style="color:var(--accent-ink)">■ edited</span> &nbsp; shaded = tokens inside a repetition loop</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: scoreboard, replay, code -->
+  <aside class="right">
+    <div class="block">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2>Scoreboard</h2><span class="label">held-out · base → edit</span></div>
+      <table>
+        <tr><th>metric</th><th>base</th><th>edit</th><th>Δ</th></tr>
+        <tr><td>task accuracy</td><td>7.9%</td><td>48.1%</td><td class="up">+40.2</td></tr>
+        <tr><td>hit length cap</td><td>93.0%</td><td>33.1%</td><td class="up">−59.9</td></tr>
+        <tr><td>loop score</td><td>0.71</td><td>0.12</td><td class="up">−0.59</td></tr>
+        <tr><td>general QA</td><td>41.2%</td><td>40.8%</td><td class="dn">−0.4</td></tr>
+        <tr><td>KL on clean text</td><td>—</td><td>0.03</td><td>ok</td></tr>
+      </table>
+    </div>
+    <div class="block">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2>Replay</h2><span class="label">prompt #142</span></div>
+      <div class="replay">
+        <div class="loop"><span class="label">base</span><br>So x = 4. Then 2x = 8. Wait, let me re-check. So x = 4. Then 2x = 8. Wait, let me re-check. So x = 4. Then 2x = 8. Wait, let me…</div>
+        <div><span class="label">edited</span><br>So x = 4, and 2x = 8. Substituting back: 8 + 4 = 12 ✓. <b>Answer: 12.</b></div>
+      </div>
+    </div>
+    <div class="block" style="border-bottom:0">
+      <div class="label" style="margin-bottom:5px">program.py · the "Project out" node</div>
+<div class="code"><span class="k">v</span> = wsp.extract_direction(acts, by="loop_tag")
+<span class="k">cols</span> = wsp.locate(model, v, layers=[15, 19], k=64)
+<span class="k">delta</span> = wsp.project_out(model, v, cols, alpha=1.0)
+wsp.evaluate(model, heldout, budget=7)</div>
+    </div>
+    <div class="actions">
+      <button class="btn blue">✓ Accept edit</button><button class="btn">Try α=0.5</button><button class="btn">✕ Discard</button>
+    </div>
+  </aside>
+</main>
+
+<script>
+// wires
+const pairs=[['a','b'],['b','c'],['c','d'],['d','e'],['e','f'],['f','g'],['g','h'],['h','i']];
+const svg=document.getElementById('wires'), G=document.getElementById('graph').getBoundingClientRect();
+for(const [p,q] of pairs){
+  const A=document.getElementById(p).getBoundingClientRect(), B=document.getElementById(q).getBoundingClientRect();
+  let d;
+  if(p==='e'){ const x=A.left+A.width/2-G.left; d=`M${x},${A.bottom-G.top} L${x},${B.top-G.top}`; }
+  else if(A.left<B.left){ const y=A.top+A.height/2-G.top; d=`M${A.right-G.left},${y} L${B.left-G.left},${y}`; }
+  else { const y=A.top+A.height/2-G.top; d=`M${A.left-G.left},${y} L${B.right-G.left},${y}`; }
+  const live = ['e','f','g','h'].includes(p);
+  svg.innerHTML+=`<path d="${d}" stroke="${live?'#3d5fb0':'#141413'}" stroke-width="1.6" ${p>='f'?'stroke-dasharray="5 4"':''} fill="none"/>`;
+}
+
+// ΔW heatmap: 24 layers x 32 col-blocks; only L15/L19 get sparse hits
+const heat=document.getElementById('heat'); const hits={15:[16,17,22],19:[16,17,9]};
+for(let l=23;l>=0;l--){
+  if(l%2===0||l===15||l===19){ /* show every other layer + edited ones */ }
+  else continue;
+  heat.innerHTML+=`<span class="ly ${hits[l]?'on':''}">L${l}</span>`;
+  for(let c=0;c<32;c++){
+    let a=0.02+((l*7+c*13)%9)/300;
+    if(hits[l]&&hits[l].includes(c)) a=c===16?0.95:0.6;
+    else if(hits[l]) a=0.08+((c*5)%7)/60;
+    heat.innerHTML+=`<div class="c" style="background:rgba(${a>0.5?'61,95,176':'20,20,19'},${a.toFixed(2)})"></div>`;
+  }
+}
+// norms per layer
+const bars=document.getElementById('bars');
+for(let l=0;l<24;l++){ const on=l===15||l===19; bars.innerHTML+=`<div class="${on?'on':''}" style="height:${on?(l===15?80:100):3+(l%4)}%"></div>`; }
+
+// metrics plot: direction activation per token, base vs edited
+const plot=document.getElementById('plot'); let base=[], edit=[]; const N=120;
+plot.innerHTML+=`<rect x="${30*400/N}" y="0" width="${16*400/N}" height="180" fill="#fbe9e8"/><rect x="${78*400/N}" y="0" width="${28*400/N}" height="180" fill="#fbe9e8"/>`;
+for(let i=0;i<N;i++){
+  const inLoop=(i>=30&&i<46)||(i>=78&&i<106);
+  const b=(inLoop?3.6:1.2)+Math.sin(i*0.9)*0.4+((i*7)%5)/10;
+  const e=(inLoop?1.4:1.1)+Math.sin(i*0.9)*0.3+((i*3)%5)/14;
+  base.push(`${i*400/N},${170-b*35}`); edit.push(`${i*400/N},${170-e*35}`);
+}
+plot.innerHTML+=`<polyline points="${base.join(' ')}" fill="none" stroke="#141413" stroke-width="1.5"/>
+<polyline points="${edit.join(' ')}" fill="none" stroke="#3d5fb0" stroke-width="2"/>
+<line x1="0" y1="${170-2.1*35}" x2="400" y2="${170-2.1*35}" stroke="#8a877d" stroke-dasharray="3 3"/>`;
+</script>
+</body>
+</html>

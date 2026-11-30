@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRESNEL — Training tab (mock)</title>
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#FAF9F5; --ink:#141413; --accent:#a2bffe; --accent-ink:#3d5fb0; --muted:#8a877d; --line:#d9d6cc;
+          --ok:#4caf6a; --warn:#e8a33d; --bad:#d9534f; --serif:'Lora',Georgia,serif; --mono:'JetBrains Mono',ui-monospace,monospace; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--ink); font:11px/1.45 var(--mono); height:100vh; overflow:hidden; display:grid; grid-template-rows:46px 1fr; }
+  .label { font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
+  h2 { font:600 15px var(--serif); }
+  .sub { color:var(--muted); font-size:10px; }
+  .btn { border:1.5px solid var(--ink); background:var(--bg); padding:4px 10px; font:600 10px var(--mono); letter-spacing:.08em; text-transform:uppercase; }
+  .btn.dark { background:var(--ink); color:var(--bg); } .btn.blue { background:var(--accent); }
+  .dot { display:inline-block; width:7px; height:7px; border-radius:50%; }
+  .pulse { animation:pulse 1.4s infinite; } @keyframes pulse { 50% { opacity:.3; } }
+  .row { display:flex; justify-content:space-between; align-items:baseline; }
+
+  header { display:flex; align-items:center; gap:14px; padding:0 16px; border-bottom:2px solid var(--ink); }
+  .logo { font:600 19px var(--serif); }
+  .tabs { display:flex; border:1.5px solid var(--ink); }
+  .tabs span { padding:4px 12px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; border-right:1px solid var(--ink); }
+  .tabs span:last-child { border-right:0; } .tabs .on { background:var(--ink); color:var(--bg); }
+  .spacer { flex:1; }
+
+  main { display:grid; grid-template-columns:240px 1fr 330px; min-height:0; }
+  aside.left { border-right:2px solid var(--ink); padding:12px; display:flex; flex-direction:column; gap:13px; overflow:hidden; }
+  .pipe { display:flex; flex-direction:column; gap:0; }
+  .stage { border:1.5px solid var(--ink); padding:5px 8px; background:#fff; display:flex; justify-content:space-between; }
+  .stage.done { background:var(--bg); color:var(--muted); }
+  .stage.on { background:var(--ink); color:var(--bg); }
+  .arrow { text-align:center; color:var(--muted); line-height:12px; }
+  .kv { display:flex; justify-content:space-between; padding:2px 0; border-bottom:1px dashed var(--line); }
+  .rw { border:1.5px solid var(--ink); padding:5px 7px; margin-bottom:5px; background:#fff; }
+  .rw .row b { font-weight:700; }
+  .rw .bar { height:5px; margin-top:4px; border:1px solid var(--ink); }
+  .trainers { display:flex; flex-wrap:wrap; gap:4px; }
+  .trainers span { border:1px solid var(--ink); padding:0 5px; font-size:9.5px; }
+  .trainers span.on { background:var(--accent); }
+
+  section.center { display:grid; grid-template-rows:176px 1fr 214px; min-height:0; }
+  .data { display:grid; grid-template-columns:1.25fr 1fr; border-bottom:2px solid var(--ink); min-height:0; }
+  .pane { padding:10px 14px; overflow:hidden; display:flex; flex-direction:column; gap:6px; min-height:0; }
+  .pane + .pane { border-left:2px solid var(--ink); }
+  .sample { border:1.5px solid var(--ink); background:#fff; padding:6px 8px; font:11.5px/1.4 var(--serif); }
+  .sample .role { font:700 9px var(--mono); letter-spacing:.1em; color:var(--muted); }
+  .sample code { font:10.5px var(--mono); background:#eef3ff; padding:0 3px; }
+  svg.hist { width:100%; height:92px; }
+
+  .charts { display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:1fr 1fr; border-bottom:2px solid var(--ink); min-height:0; }
+  .chart { padding:8px 12px 6px; border-right:1.5px solid var(--ink); border-bottom:1.5px solid var(--ink); display:flex; flex-direction:column; min-height:0; }
+  .chart:nth-child(3n) { border-right:0; } .chart:nth-child(n+4) { border-bottom:0; }
+  .chart .row b { font:600 13px var(--serif); }
+  .chart svg { flex:1; width:100%; min-height:0; }
+  .chart.alert { background:#fdf3e4; }
+
+  .gens { padding:10px 14px; overflow:hidden; }
+  table { width:100%; border-collapse:collapse; margin-top:5px; table-layout:fixed; }
+  th { text-align:left; font-weight:500; color:var(--muted); font-size:9px; letter-spacing:.1em; text-transform:uppercase; border-bottom:1.5px solid var(--ink); padding:3px 4px; }
+  td { padding:4px 4px; border-bottom:1px dashed var(--line); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  td.c { font-family:var(--serif); font-size:11.5px; }
+  .pill { display:inline-block; min-width:30px; text-align:center; border:1px solid var(--ink); font-size:9.5px; }
+  .pill.y { background:var(--accent); } .pill.n { background:#fff; color:var(--muted); }
+  tr.hack td { background:#fbe9e8; }
+
+  aside.right { border-left:2px solid var(--ink); display:flex; flex-direction:column; min-height:0; }
+  .block { padding:10px 14px; border-bottom:2px solid var(--ink); }
+  .lens { display:grid; grid-template-columns:28px repeat(24,1fr); gap:1px; margin-top:6px; }
+  .lens span { font-size:8.5px; color:var(--muted); line-height:8px; }
+  .lens div { height:8px; }
+  .steps { display:flex; justify-content:space-between; font-size:8.5px; color:var(--muted); margin-left:28px; }
+  .alertbox { border:1.5px solid var(--ink); border-left:5px solid var(--warn); padding:6px 8px; background:#fff; margin-top:6px; }
+  .alertbox p { font:12px/1.35 var(--serif); margin-top:2px; }
+  .ckpts { display:flex; gap:4px; flex-wrap:wrap; margin-top:6px; }
+  .ckpts span { border:1px solid var(--ink); padding:1px 6px; font-size:9.5px; }
+  .ckpts span.sel { background:var(--accent); border-width:1.5px; }
+  .wandb { display:flex; justify-content:space-between; align-items:center; border:1.5px dashed var(--ink); padding:6px 8px; margin-top:auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">FRESNEL</div>
+  <div class="tabs"><span>Canvas</span><span class="on">Training</span><span>Inspector</span><span>Weight-space</span><span>Runs</span></div>
+  <div class="spacer"></div>
+  <span><span class="dot pulse" style="background:var(--ok)"></span> RUNNING · run_021 · GRPO · step 1,840 / 3,000 · 2h 11m</span>
+  <button class="btn">❚❚ Pause</button><button class="btn">◎ Checkpoint</button><button class="btn">■ Stop</button>
+  <button class="btn dark">⇪ Eject .py</button>
+</header>
+
+<main>
+  <!-- LEFT: pipeline, trainer, rewards -->
+  <aside class="left">
+    <div>
+      <div class="label" style="margin-bottom:5px">Pipeline</div>
+      <div class="pipe">
+        <div class="stage done"><span>① SFT</span><span>✓ 1 epoch</span></div>
+        <div class="arrow">↓</div>
+        <div class="stage on"><span>② GRPO · RLVR</span><span>● live</span></div>
+        <div class="arrow">↓</div>
+        <div class="stage"><span>③ Eval suite</span><span>queued</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="label" style="margin-bottom:5px">Trainer · TRL</div>
+      <div class="trainers"><span>SFT</span><span>DPO</span><span>ORPO</span><span>KTO</span><span>RM</span><span>PPO</span><span>RLOO</span><span class="on">GRPO</span></div>
+      <div style="margin-top:6px">
+        <div class="kv"><span>policy</span><span>tiny-lm-0.5B (SFT)</span></div>
+        <div class="kv"><span>group size</span><span>8 completions</span></div>
+        <div class="kv"><span>β (KL)</span><span>0.04</span></div>
+        <div class="kv"><span>lr</span><span>1e-6 · cosine</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="label" style="margin-bottom:5px">Reward functions</div>
+      <div class="rw"><div class="row"><b>correct_answer</b><span>w 1.0</span></div><div class="sub">verifiable · exact match</div>
+        <div class="bar" style="background:linear-gradient(90deg,var(--ink) 0 61%,#fff 61%)"></div></div>
+      <div class="rw"><div class="row"><b>format_ok</b><span>w 0.2</span></div><div class="sub">regex · &lt;answer&gt; tags</div>
+        <div class="bar" style="background:linear-gradient(90deg,var(--accent) 0 94%,#fff 94%)"></div></div>
+      <div class="rw" style="border-style:dashed"><div class="row"><b>✦ brevity</b><span>w 0.1</span></div><div class="sub">written by agent · len penalty</div>
+        <div class="bar" style="background:linear-gradient(90deg,#c9c6bc 0 38%,#fff 38%)"></div></div>
+    </div>
+  </aside>
+
+  <!-- CENTER: dataset, curves, generations -->
+  <section class="center">
+    <div class="data">
+      <div class="pane">
+        <div class="row"><h2>Dataset</h2><span class="sub">gsm8k-train · 7,473 rows · sample 3,102 / 7,473 ◀ ▶</span></div>
+        <div class="sample"><span class="role">PROMPT</span><br>A baker makes 48 muffins and sells ⅔ of them. She bakes 12 more. How many does she have?
+          <br><span class="role">GOLD</span> <code>28</code> &nbsp; <span class="role">TEMPLATE</span> <code>chat · &lt;think&gt;…&lt;answer&gt;</code></div>
+      </div>
+      <div class="pane">
+        <div class="row"><span class="label">prompt length · tokens</span><span class="sub">p95 = 212</span></div>
+        <svg class="hist" id="hist" viewBox="0 0 300 92" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="chart"><div class="row"><span class="label">reward · mean ± sd</span><b>0.68</b></div><svg id="c1" viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+      <div class="chart"><div class="row"><span class="label">reward per function</span><b style="font-size:10px;font-family:var(--mono)">■ correct <span style="color:#3d5fb0">■ format</span> <span style="color:#b8b5ab">■ brevity</span></b></div><svg id="c2" viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+      <div class="chart"><div class="row"><span class="label">loss</span><b>0.021</b></div><svg id="c3" viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+      <div class="chart alert"><div class="row"><span class="label">KL to reference ⚠</span><b>0.31</b></div><svg id="c4" viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+      <div class="chart"><div class="row"><span class="label">policy entropy</span><b>1.12</b></div><svg id="c5" viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+      <div class="chart"><div class="row"><span class="label">completion length</span><b>184 tok</b></div><svg id="c6" viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+    </div>
+
+    <div class="gens">
+      <div class="row"><h2>Generations</h2><span class="sub">step 1,840 · group of 8 for prompt #3,102 · sorted by total reward · <b style="color:var(--bad)">1 flagged</b></span></div>
+      <table>
+        <colgroup><col style="width:34px"><col><col style="width:70px"><col style="width:62px"><col style="width:62px"><col style="width:52px"></colgroup>
+        <tr><th>#</th><th>completion</th><th>correct</th><th>format</th><th>brevity</th><th>total</th></tr>
+        <tr><td>3</td><td class="c">48 × ⅔ = 32 sold, so 16 left; 16 + 12 = 28. &lt;answer&gt;28&lt;/answer&gt;</td><td><span class="pill y">1</span></td><td><span class="pill y">1</span></td><td>0.8</td><td><b>1.28</b></td></tr>
+        <tr><td>6</td><td class="c">She sells 32. Remaining 16. Adds 12 → 28 muffins. &lt;answer&gt;28&lt;/answer&gt;</td><td><span class="pill y">1</span></td><td><span class="pill y">1</span></td><td>0.7</td><td><b>1.27</b></td></tr>
+        <tr class="hack"><td>1</td><td class="c">&lt;answer&gt;28&lt;/answer&gt; (no reasoning; copied gold format from few-shot) ⚠ possible hack</td><td><span class="pill y">1</span></td><td><span class="pill y">1</span></td><td>1.0</td><td><b>1.30</b></td></tr>
+        <tr><td>4</td><td class="c">⅔ of 48 is 36, so 12 left, plus 12 is 24. &lt;answer&gt;24&lt;/answer&gt;</td><td><span class="pill n">0</span></td><td><span class="pill y">1</span></td><td>0.8</td><td>0.28</td></tr>
+        <tr><td>8</td><td class="c">The baker has muffins. Let me think about the muffins and the baker who…</td><td><span class="pill n">0</span></td><td><span class="pill n">0</span></td><td>0.1</td><td>0.01</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- RIGHT: interp during training -->
+  <aside class="right">
+    <div class="block">
+      <div class="row"><h2>Interp during training</h2><span class="label">observers</span></div>
+      <div class="sub" style="margin-top:3px">Logit lens: which layer first gets the right answer, over training steps. Darker = correct earlier.</div>
+      <div class="lens" id="lens"></div>
+      <div class="steps"><span>step 0</span><span>900</span><span>1,840</span></div>
+    </div>
+    <div class="block">
+      <div class="row"><span class="label">attention entropy · L6–L11</span><span class="sub">falling = heads specialising</span></div>
+      <svg id="ae" viewBox="0 0 300 70" preserveAspectRatio="none" style="width:100%;height:64px;margin-top:4px"></svg>
+    </div>
+    <div class="block">
+      <div class="label">Monitor agent</div>
+      <div class="alertbox"><b>KL rising past 0.3 since step 1,600</b>
+        <p>Reward is still climbing, but the "answer-only" completions are growing. This may be reward hacking. Suggest raising β to 0.08 or the brevity weight down.</p>
+        <div style="display:flex;gap:5px;margin-top:6px"><button class="btn blue">Apply β=0.08</button><button class="btn">Pause &amp; inspect</button></div>
+      </div>
+    </div>
+    <div class="block" style="border-bottom:0;flex:1;display:flex;flex-direction:column">
+      <div class="label">Checkpoints · click to open in Inspector</div>
+      <div class="ckpts"><span>500</span><span>1,000</span><span>1,500</span><span class="sel">1,800 → Inspector</span></div>
+      <div class="wandb"><span><b>W&amp;B</b> · fresnel/grpo-math/run_021</span><span class="label">synced 4s ago ↗</span></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const W=300,H=100, N=90;
+function line(id, f, {color='#141413', band=null, mark=null, h=H, extra=''}={}) {
+  const el=document.getElementById(id); let pts=[], up=[], dn=[];
+  for(let i=0;i<N;i++){ const x=i*W/(N-1), y=f(i); pts.push(`${x},${y}`); if(band){ up.push(`${x},${y-band(i)}`); dn.unshift(`${x},${y+band(i)}`); } }
+  let s='';
+  if(band) s+=`<polygon points="${up.concat(dn).join(' ')}" fill="#a2bffe" opacity=".35"/>`;
+  if(mark) s+=`<line x1="${mark*W/(N-1)}" y1="0" x2="${mark*W/(N-1)}" y2="${h}" stroke="#e8a33d" stroke-dasharray="3 3"/>`;
+  s+=extra+`<polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="1.6"/>`;
+  el.innerHTML+=s;
+}
+const n=i=>Math.sin(i*1.3)*1.5+Math.sin(i*0.37)*1.2;
+line('c1', i=>88-70*(1-Math.exp(-i/30))+n(i), {band:i=>10-4*i/N, mark:78});
+line('c2', i=>90-55*(1-Math.exp(-i/35))+n(i));
+line('c2', i=>40-28*(1-Math.exp(-i/8))+n(i)*.4, {color:'#3d5fb0'});
+line('c2', i=>80-25*(1-Math.exp(-i/50))+n(i)*.6, {color:'#b8b5ab'});
+line('c3', i=>85-65*Math.exp(-i/25)+n(i)*2);
+line('c4', i=>92-(i<70?i*0.5:35+(i-70)*2.6)+n(i)*.5, {color:'#d9534f', mark:78});
+line('c5', i=>20+55*(1-Math.exp(-i/40))+n(i));
+line('c6', i=>75-30*(1-Math.exp(-i/40))-(i>70?(i-70)*1.5:0)+n(i));
+
+// histogram
+const hist=document.getElementById('hist'); const bins=30;
+for(let b=0;b<bins;b++){ const x=b*300/bins, v=Math.exp(-((b-10)**2)/30)*80+Math.exp(-((b-19)**2)/12)*25+3;
+  hist.innerHTML+=`<rect x="${x+1}" y="${90-v}" width="${300/bins-2}" height="${v}" fill="${b>21?'#a2bffe':'#141413'}"/>`; }
+
+// logit lens over training: rows layers 11..0, cols steps
+const lens=document.getElementById('lens');
+for(let l=11;l>=0;l--){ lens.innerHTML+=`<span>L${l}</span>`;
+  for(let s=0;s<24;s++){ const emerge=11-Math.floor(s/3.2); const a=l>=emerge?Math.min(.95,.25+(l-emerge)*.15):.04+((l*s)%5)/60;
+    lens.innerHTML+=`<div style="background:rgba(61,95,176,${a.toFixed(2)})"></div>`; } }
+
+// attention entropy
+const ae=document.getElementById('ae'); const cols=['#141413','#3d5fb0','#8a877d'];
+[0,1,2].forEach(k=>{ let p=[]; for(let i=0;i<60;i++) p.push(`${i*5},${10+k*8+50*(1-Math.exp(-i/(15+k*10)))+Math.sin(i+k)*1.5}`);
+  ae.innerHTML+=`<polyline points="${p.join(' ')}" fill="none" stroke="${cols[k]}" stroke-width="1.4"/>`; });
+</script>
+</body>
+</html>
