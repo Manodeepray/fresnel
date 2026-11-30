@@ -33,9 +33,12 @@ Inspecting a paused run's `paused.pt` is a key workflow: pause → look → resu
    one adapter.
 2. **Views** are plain functions that return JSON-ready dicts. They are usable
    from Python: `from fresnel.inspector import logit_lens`.
-3. **API** (`api/inspector.py`): `GET /inspector/checkpoints` (`:99`) lists
-   every `.pt`. `POST /inspector/<view>` loads the model (cached per ref) and
-   calls the function.
+3. **API** (`api/inspector.py`): `GET /inspector/checkpoints` lists every
+   `.pt`. `POST /inspector/<view>` loads the model and calls the function.
+   Listing, ref checking and the model cache live in
+   `fresnel/runtime/checkpoints.py` (`list_checkpoints` `:40`,
+   `checkpoint_path` `:59`, `load_model` `:72`), shared with the agent's
+   `inspect_*` tools. Only `run:` refs are accepted, never raw paths.
 4. **UI** (`ui/src/tabs/InspectorTab.tsx` + `ui/src/inspector/*View.tsx`):
    checkpoint picker plus view tabs from `VIEWS` in `ui/src/inspector/views.ts`.
    Heatmaps and bars come from `ui/src/components/ui.tsx` (`Heatmap :121`,

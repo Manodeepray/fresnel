@@ -601,3 +601,23 @@ graph or node breaks. Details are in `docs/`.
    configured in `.env`; keys never leave the server. `GraphStore` moved from
    `api/store.py` to `fresnel/runtime/graphstore.py`. New extra `agent`
    (httpx, python-dotenv). See `docs/agent.md`.
+13. **Plugins, and the agent harness** (2026-12-01), flagged as a contract change.
+   - **Plugins.** A plugin is a module `<FRESNEL_HOME>/plugins/fresnel_plugins/<name>.py`
+     holding library functions, `@register_node` declarations whose `target` is
+     `fresnel_plugins.<name>.<fn>`, and optional `inspect_<what>(adapter, **kw) -> dict`
+     functions. `registry.load_plugins(dir)` imports them (a broken plugin is recorded
+     in `plugin_errors()`, never fatal) and is remembered by `load_builtin_nodes()`.
+     The API, CLI and `launch.prepare` enable the home's plugins, and `launch` puts the
+     plugin dir on the run's `PYTHONPATH`, so compiled scripts `import fresnel_plugins.<name>`
+     like any other target. `runtime/plugins.install` is the only way in: it imports the
+     module and runs its pytest **in a separate process from a staging copy**, checks
+     every node's target resolves inside the plugin, and installs only on a pass.
+     `register_node` accepts re-registration of the same qualified class (a reload).
+   - **Harness.** `runtime/checkpoints.py` (listing + cached loading, moved out of
+     `api/inspector.py`), `runtime/evaluation.py` (`evaluate_checkpoint`: rebuilds the
+     run's data node by calling its declared target with its saved params; one factory
+     call, not a graph interpreter), `lib/evaluate.py`, `runtime/datasets.py`
+     (URL / `hf:` download to `<home>/datasets/`, 50 MB cap). Agent: skills (markdown
+     playbooks, built-in + `<home>/skills/`), profiles (role + tool subset + skills;
+     `general`, `inspect`, `planner`), and tools for all of the above. Downloads and
+     plugin installs are `act` (always ask). See `docs/plugins.md`, `docs/agent.md`.

@@ -28,6 +28,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from fresnel.agent.profiles import PROFILES, get_profile
 from fresnel.agent.providers import (
     Provider,
     ProviderError,
@@ -52,32 +53,6 @@ AUTONOMY: tuple[Autonomy, ...] = ("suggest", "ask", "auto")
 MAX_STEPS = 24
 """Model calls per user message before the loop stops and hands back."""
 
-SYSTEM_PROMPT = """\
-You are the agent inside FRESNEL, a node-graph IDE for training and \
-interpretability experiments on small transformers.
-
-How FRESNEL works:
-- An experiment is a graph JSON: nodes (a registered type + params) and edges \
-([node, port] -> [node, port]). Ports are typed; only matching types connect.
-- A graph compiles to a plain Python script; launching a run compiles it and \
-starts that script as a background process. There is no other way to run.
-- Trainers (train.sft / train.dpo / train.grpo) chained model->model in one \
-graph become stages of one pipeline run. Observers (logit lens, loggers) \
-attach to a trainer's events port.
-- Running processes are controlled only through pause (checkpoints first), \
-resume and stop.
-
-How to work:
-- Call list_node_types before building or editing a graph; never invent node \
-types, ports or params.
-- After every edit, read the returned problems and fix them before saying a \
-graph is ready.
-- Keep runs small on this machine (CPU): a few hundred steps unless asked.
-- Changing a graph and launching or stopping a run need the user's approval; \
-the tool call will wait for it. If the user rejects a call, adjust, don't \
-retry the same call.
-- Be brief. Say what you did and what you saw, with numbers."""
-
 
 @dataclass
 class Event:
@@ -100,6 +75,9 @@ class Session:
     model: str = ""
     """Model id (Azure: deployment). Empty = the provider's default. Both can
     change between turns: the message list is provider-neutral."""
+    profile: str = "general"
+    """Which agent this is (`profiles.py`): its role prompt, tools and skills.
+    Fixed at creation, because the role prompt is the first message."""
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
     messages: list[dict[str, Any]] = field(default_factory=list)
@@ -129,6 +107,7 @@ class Session:
             "status": self.status,
             "provider": self.provider,
             "model": self.model,
+            "profile": self.profile,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "events": len(self.events),
@@ -182,13 +161,20 @@ class SessionStore:
         self.path(session_id).unlink(missing_ok=True)
 
     def create(
-        self, autonomy: Autonomy = "ask", provider: str = "", model: str = ""
+        self,
+        autonomy: Autonomy = "ask",
+        provider: str = "",
+        model: str = "",
+        profile: str = "general",
     ) -> Session:
+        if profile not in PROFILES:
+            raise FresnelError(f"profile must be one of {sorted(PROFILES)}")
         session = Session(
             id=time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4],
             autonomy=autonomy,
             provider=provider,
             model=model,
+            profile=profile,
         )
         self.save(session)
         return session
@@ -202,8 +188,19 @@ def needs_approval(tool: Tool, autonomy: Autonomy) -> bool:
     return autonomy != "auto"
 
 
-def tools_for(autonomy: Autonomy) -> list[Tool]:
-    return [t for t in TOOLS.values() if autonomy != "suggest" or t.risk == "read"]
+def tools_for(autonomy: Autonomy, profile: str = "general") -> list[Tool]:
+    """The profile's tools, minus what the autonomy level withholds."""
+    return [
+        t
+        for t in get_profile(profile).allowed()
+        if autonomy != "suggest" or t.risk == "read"
+    ]
+
+
+def usable(tool: Tool | None, session: Session) -> bool:
+    return tool is not None and any(
+        t.name == tool.name for t in tools_for(session.autonomy, session.profile)
+    )
 
 
 class Agent:
@@ -242,7 +239,8 @@ class Agent:
             if context and context.get("graph_id"):
                 content += f"\n\n[canvas: graph_id={context['graph_id']!r}]"
             if not session.messages:
-                session.messages.append({"role": "system", "content": SYSTEM_PROMPT})
+                prompt = get_profile(session.profile).system_prompt(self.ws.home)
+                session.messages.append({"role": "system", "content": prompt})
                 session.title = (
                     text.strip().splitlines()[0][:60] if text.strip() else session.title
                 )
@@ -357,10 +355,11 @@ class Agent:
         while session.queue:
             call = ToolCall(**session.queue[0])
             tool = TOOLS.get(call.name)
-            usable = tool is not None and (
-                session.autonomy != "suggest" or tool.risk == "read"
-            )
-            if usable and tool is not None and needs_approval(tool, session.autonomy):
+            if (
+                usable(tool, session)
+                and tool is not None
+                and needs_approval(tool, session.autonomy)
+            ):
                 try:
                     precheck(self.ws, call.name, call.arguments)
                 except FresnelError as exc:
@@ -393,7 +392,7 @@ class Agent:
 
     def _execute(self, session: Session, call: ToolCall) -> None:
         tool = TOOLS.get(call.name)
-        if tool is None or (session.autonomy == "suggest" and tool.risk != "read"):
+        if tool is None or not usable(tool, session):
             self._answer(
                 session, call, f"unknown or unavailable tool {call.name!r}", ok=False
             )
@@ -451,7 +450,7 @@ class Agent:
 
     @staticmethod
     def _complete(session: Session, provider: Provider) -> Reply:
-        tools = [t.schema() for t in tools_for(session.autonomy)]
+        tools = [t.schema() for t in tools_for(session.autonomy, session.profile)]
         return provider.complete(session.messages, tools)
 
     @staticmethod

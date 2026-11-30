@@ -22,7 +22,9 @@ from fresnel.agent import (
     describe_config,
     list_models,
 )
+from fresnel.agent.profiles import PROFILES
 from fresnel.agent.providers import Provider, ProviderError
+from fresnel.agent.skills import all_skills
 from fresnel.agent.tools import TOOLS
 from fresnel.errors import FresnelError
 
@@ -88,6 +90,18 @@ def agent_config() -> dict[str, Any]:
     """Provider and model from `.env`, or why it isn't configured. Never the key."""
     return describe_config() | {
         "autonomy": list(AUTONOMY),
+        "profiles": [
+            {
+                "name": p.name,
+                "description": p.description,
+                "tools": [t.name for t in p.allowed()],
+            }
+            for p in PROFILES.values()
+        ],
+        "skills": [
+            {"name": k.name, "description": k.description, "source": k.source}
+            for k in all_skills().values()
+        ],
         "tools": [
             {"name": t.name, "risk": t.risk, "description": t.description}
             for t in TOOLS.values()
@@ -115,13 +129,22 @@ class NewSession(BaseModel):
     autonomy: str = "ask"
     provider: str = ""
     model: str = ""
+    profile: str = "general"
 
 
 @router.post("/agent/sessions")
 def create_session(body: NewSession) -> dict[str, Any]:
     if body.autonomy not in AUTONOMY:
         raise HTTPException(422, f"autonomy must be one of {AUTONOMY}")
-    return _store().create(body.autonomy, body.provider, body.model).to_dict()  # type: ignore[arg-type]
+    if body.profile not in PROFILES:
+        raise HTTPException(422, f"profile must be one of {sorted(PROFILES)}")
+    return (
+        _store()
+        .create(  # type: ignore[arg-type]
+            body.autonomy, body.provider, body.model, body.profile
+        )
+        .to_dict()
+    )
 
 
 @router.get("/agent/sessions/{session_id}")

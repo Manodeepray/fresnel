@@ -63,32 +63,77 @@ AgentTab ──POST /agent/sessions/{id}/messages──▶ api/agent.py ─threa
 | `ask` (default) | run | wait for approval | wait for approval |
 | `auto` | run | run | wait for approval |
 
-`needs_approval` (`loop.py:197`) and `tools_for` (`:205`) implement this table.
+`needs_approval` (`loop.py:183`) and `tools_for` (`:191`) implement this table;
+`usable` (`:200`) also drops tools the session's profile does not allow.
 Launching, pausing and stopping always ask in v0.
 
-### The loop: `Agent` (`loop.py:209`)
+### The loop: `Agent` (`loop.py:206`)
 
-- `send` (`:233`) appends the user message, with `[canvas: graph_id=…]` when
+- `send` (`:230`) appends the user message, with `[canvas: graph_id=…]` when
   the tab passes the graph on the canvas. The first message also gets the
-  system prompt (`SYSTEM_PROMPT`, `:55`). Then it calls `_drive`.
-- `_drive` (`:322`) repeats until done or `MAX_STEPS` (24, `:52`): drain the
-  queue of pending tool calls (`_drain`, `:355`, which runs prechecks first), ask the model (`_complete`),
+  system prompt of the session's profile (`profiles.py`, below). Then it calls `_drive`.
+- `_drive` (`:320`) repeats until done or `MAX_STEPS` (24, `:53`): drain the
+  queue of pending tool calls (`_drain`, `:353`, which runs prechecks first), ask the model (`_complete`),
   and queue any tool calls it returns. A call that needs approval stops the
   loop with status `waiting`.
-- `resolve` (`:253`) answers the waiting call. Approve runs it. Reject sends
+- `resolve` (`:251`) answers the waiting call. Approve runs it. Reject sends
   the model "rejected by the user" plus your note. Then the loop continues.
 - Failures inside a tool become an error result for the model, not a crash. A
   provider failure (bad key, network) sets the session status to `error` with
   an error event.
-- `configure` (`:281`) changes autonomy, provider or model for the next turn.
+- `configure` (`:279`) changes autonomy, provider or model for the next turn.
 
 ### Sessions
 
-`Session` (`loop.py:92`) is one JSON file at `<FRESNEL_HOME>/agent/<id>.json`,
-written atomically by `SessionStore` (`:144`). It holds the OpenAI-format
+`Session` (`loop.py:67`) is one JSON file at `<FRESNEL_HOME>/agent/<id>.json`,
+written atomically by `SessionStore` (`:123`). It holds the OpenAI-format
 `messages`, a UI timeline of `events` (user, assistant, tool_call, tool_result,
 approval, error, info), the `queue` of pending calls, `status`
-(idle | running | waiting | error), autonomy, provider and model.
+(idle | running | waiting | error), autonomy, provider, model and `profile`
+(fixed at creation).
+
+### Profiles: `fresnel/agent/profiles.py`
+
+One loop, different jobs. A `Profile` (`profiles.py:75`) is a role line + the
+tools it may use + the skills listed in its prompt. Its `system_prompt`
+(`:90`) is `BASE_PROMPT` (`:22`: how FRESNEL works, how to work) + "Your role"
++ the skill catalog. Built in (`:107`–`:142`):
+
+| profile | tools | for |
+|---|---|---|
+| `general` | all | build, train, watch, evaluate, inspect, add datasets/nodes |
+| `inspect` | read-only + `inspect_*` + `write_node` | explain a checkpoint; add a missing analysis as a plugin |
+| `planner` | read-only | write a numbered experiment plan; changes nothing |
+
+Autonomy still applies on top: a planner in `auto` still can't launch, since it
+has no act tools. A new agent kind is one `register_profile(Profile(...))` call.
+
+### Skills: `fresnel/agent/skills.py`, `fresnel/agent/skills/*.md`
+
+A skill is a markdown playbook with `name` / `description` frontmatter
+(`parse`, `skills.py:35`). Built-ins: `train-and-evaluate`, `build-graph`,
+`inspect-checkpoint`, `add-dataset`, `write-node`. Files in `<home>/skills/`
+add to or override them (`all_skills`, `:53`). Only the catalog goes in the
+prompt (`catalog`, `:67`); the agent reads a body with `load_skill`, so ten
+skills cost ten lines of prompt, not ten pages.
+
+### Harness tools: `fresnel/agent/lab_tools.py`
+
+Imported by `profiles.py`, they register into the same `TOOLS` table:
+
+- **read:** `load_skill`, `read_node_source`, `list_checkpoints`,
+  `evaluate_checkpoint` (`:91`, calls `runtime/evaluation.py`: val loss,
+  held-out and train accuracy, sample answers), `inspect_lens` / `_attention` /
+  `_patching` / `_direction` / `_weights` (trimmed: no raw matrices),
+  `inspect_plugin` (`:195`), `list_datasets`, `list_plugins`.
+- **act (always ask):** `download_dataset` (`:240`, `runtime/datasets.py`: http(s)
+  or `hf:<repo>[:<config>]` to `<home>/datasets/<name>.txt`, 50 MB cap; `hf:`
+  needs `pip install datasets`) and `write_node` (`:290`, `runtime/plugins.install`;
+  see `plugins.md`). Both have prechecks that fail bad arguments before you are
+  asked to approve.
+
+Checkpoint refs are always `run:<id>[/<tag>]`; raw paths are refused
+(`runtime/checkpoints.py:59`).
 
 ### Providers: `fresnel/agent/providers.py`
 
@@ -158,13 +203,17 @@ python-dotenv). Real model calls cost money; tests never make them.
 
 ## How to extend it
 
-- **New tool:** one `@tool(...)` function in `tools.py`, with the right risk.
+- **New tool:** one `@tool(...)` function in `tools.py` (or `lab_tools.py`), with the right risk.
+  Add its name to the profiles that should have it.
   It must go through a public FRESNEL function, never around it. Add a test in
   `tests/test_agent.py`.
 - **New provider kind:** if it speaks the OpenAI chat API, add its env vars to
   `configured` and its URL/headers to `ProviderConfig`. If not, implement the
   `Provider` protocol (`providers.py:64`): `complete(messages, tools) -> Reply`.
-- **Sub-agents / MCP** (later phases): the tool registry is the shared surface;
+- **New agent kind:** `register_profile(Profile(name, description, role, tools, skills))`.
+  The UI picker lists it from `/agent/config`.
+- **New skill:** drop `<home>/skills/<name>.md` with frontmatter; no restart needed.
+- **Sub-agents / memory / MCP** (later phases): the tool registry is the shared surface;
   an MCP server would expose `TOOLS` as-is.
 
 ## Your notes

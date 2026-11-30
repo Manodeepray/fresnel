@@ -7,11 +7,11 @@
 
 - [ ] Review the overnight build: try the 3 example graphs, read `docs/`, iterate (u)
 - [ ] Decide branch strategy, then commit the uncommitted work (`reference/phase0` → `main`?) (u)
-- [x] Multi-stage training in one graph: `sft → grpo → dpo` as one run (`arith_pipeline.json`, §14.11) (c)
 - [ ] Try `examples/graphs/arith_pipeline.json` on the canvas; confirm stage UX (u)
 - [ ] HF GPT-2 Inspector adapter (transformers 5.24 now installed) (c)
 - [x] Agent v0: tools, loop, sessions, Agent tab; OpenRouter/OpenAI/Azure + model picker (c)
-- [ ] Agent harness part 2: tools, skills, profiles, prompt, tests, docs (see updates.md cont. 10) (c)
+- [x] Agent harness: profiles, skills, eval, datasets, plugins (§14.13, docs/plugins.md) (c)
+- [ ] Try the inspect + planner agents (downloads verified: tinyshakespeare, tinystories_1mb) (u)
 - [ ] Try the Agent tab in the browser (backend verified live on gpt-4o-mini via OpenRouter; OpenAI key has no credits) (u)
 
 ## Medium

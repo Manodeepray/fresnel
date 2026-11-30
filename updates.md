@@ -5,6 +5,38 @@
 
 ---
 
+## Session: 2026-12-01 (cont. 11) — agent harness, part 2 (Claude wrote all code)
+### Context
+Finished the harness the user asked for: skills, training + evaluation loop,
+dataset download, agent-written nodes and interp tools, and agent profiles
+(inspect, planner) that later agent kinds plug into. Agent memory: later.
+### Files Read
+- `ui/src/api/types.ts`, `ui/src/api/client.ts`, `ui/src/tabs/AgentTab.tsx`: where sessions are created, to add the profile picker
+- `docs/agent.md`, `docs/inspector.md`, `docs/api.md`, `docs/README.md`, `ARCHITECTURE.md` §14, `CLAUDE.md` §8: to update them
+- `fresnel/agent/{loop,tools,lab_tools,profiles,skills}.py`, `fresnel/runtime/{plugins,checkpoints,evaluation,datasets}.py`, `fresnel/registry.py`: line pointers for docs
+### Files Created / Edited (all by Claude)
+- `fresnel/runtime/plugins.py` (new): install = stage, import/contract check in a subprocess, pytest in a subprocess, then copy + load; list, PYTHONPATH, `inspect_function`
+- `fresnel/registry.py`: `load_plugins`, `reload_plugin`, `plugin_errors`; plugin dirs remembered by `load_builtin_nodes`; same-class re-registration allowed
+- `fresnel/runtime/launch.py`, `fresnel/cli.py`, `api/main.py`: enable home plugins; runs get the plugin dir on PYTHONPATH
+- `fresnel/runtime/checkpoints.py` (new; moved out of `api/inspector.py`, which now delegates): listing, `run:` ref guard, model cache
+- `fresnel/lib/evaluate.py`, `fresnel/runtime/evaluation.py` (new): `evaluate_checkpoint` = val loss, held-out/train accuracy, samples
+- `fresnel/runtime/datasets.py` (new): URL / `hf:` download, 50 MB cap
+- `fresnel/agent/skills.py` + `skills/*.md` (new): 5 built-in skills, user overrides in `<home>/skills/`
+- `fresnel/agent/lab_tools.py` (new): 15 tools (evaluate, inspect_*, datasets, plugins, skills)
+- `fresnel/agent/profiles.py` (new): `BASE_PROMPT`, `Profile`, general/inspect/planner
+- `fresnel/agent/loop.py`, `tools.py`, `__init__.py`, `api/agent.py`: session `profile`, `usable()`, `/agent/config` lists profiles + skills; `@tool` params positional-only
+- `ui/src/api/{types,client}.ts`, `ui/src/tabs/AgentTab.tsx`: profile picker (fixed per session), profile shown in session list
+- `tests/test_harness.py`, `tests/fixtures/plugin_lowercase.py` (new): 15 tests
+- Docs: `docs/plugins.md` (new), `docs/agent.md` (profiles, skills, harness tools, fixed pointers), `docs/inspector.md`, `docs/api.md`, `docs/README.md`
+- `ARCHITECTURE.md` §14.13 (contract change: `fresnel_plugins` import root), `CLAUDE.md` §8.3, `TODO.md`
+### Key Decisions Made This Session
+- Plugins live in the FRESNEL home, not the repo; untested code never enters the server process. Installing is an `act` tool, so it always asks.
+- Evaluation rebuilds only the run's data node by calling its target; that's one factory call, not a graph interpreter.
+- Checkpoint refs only (`run:<id>/<tag>`), never paths, for every agent tool.
+- Profiles are the extension point for future agent kinds (sub-agents and memory build on them later).
+- Real downloads tested after the user's OK: tiny Shakespeare by URL (1.1 MB, 65 chars, loads as `char_dataset`) and 1 MB of `hf:roneneldan/TinyStories`, both in `.fresnel/datasets/`. Installed `datasets` 5.2.0 and added `datasets>=3.0` to the `hf` extra (`pyproject.toml`) and `requirements.txt`. Real LLM calls still not run.
+- Added `requirements.lock` (pip freeze of the passing env, minus torch/nvidia) and a backtracking section in `docs/install.md`: the server's `pip install -e ".[all,dev]"` was backtracking.
+
 ## Session: 2026-11-30 (cont. 10) — agent harness, part 1 (Claude wrote all code)
 ### Context
 User asked for an agent harness: skills, dataset download, launch + evaluate loop, agent-written nodes ("install after approval"), an inspect agent, and profiles (planner etc.). Launches always ask. Stopped part-way when the usage limit was reached.

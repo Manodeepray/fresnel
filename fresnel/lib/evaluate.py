@@ -11,7 +11,9 @@ from fresnel.lib.objectives import _encode_batch, sample, task_accuracy
 
 
 @torch.no_grad()
-def evaluate(model: nn.Module, dataset: Any, n: int = 64, batches: int = 4) -> dict[str, Any]:
+def evaluate(
+    model: nn.Module, dataset: Any, n: int = 64, batches: int = 4
+) -> dict[str, Any]:
     """Greedy accuracy (val + train, task datasets only), mean val loss, samples."""
     model.eval()
     device = next(model.parameters()).device
@@ -32,5 +34,7 @@ def evaluate(model: nn.Module, dataset: Any, n: int = 64, batches: int = 4) -> d
         gen = sample(model, ids, dataset.max_answer_len, temperature=0)
         for row, (p, ans) in zip(gen.tolist(), pairs, strict=True):
             got = dataset.decode(row).split("\n", 1)[0]
-            out["samples"].append({"prompt": p, "expected": ans, "got": got, "ok": got == ans})
+            out["samples"].append(
+                {"prompt": p, "expected": ans, "got": got, "ok": got == ans}
+            )
     return out

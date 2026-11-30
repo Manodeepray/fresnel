@@ -27,7 +27,8 @@ Read top to bottom the first time; each doc assumes the ones above it.
 | 9 | [inspector.md](inspector.md) | Inspector tab and views 1–5 (lens, attention, patching, directions, weights) |
 | 10 | [runs-tab.md](runs-tab.md) | Runs tab: run table, filter, tags/notes/archive/delete, CSV export, overlays, config diff, lineage |
 | 11 | [placeholder-tabs.md](placeholder-tabs.md) | Weight-space tab (placeholder) and how to add a tab |
-| 13 | [agent.md](agent.md) | Agent tab: tools, autonomy levels, the loop, sessions, providers (OpenRouter / OpenAI / Azure) and the model picker |
+| 13 | [agent.md](agent.md) | Agent tab: tools, autonomy levels, the loop, sessions, providers (OpenRouter / OpenAI / Azure) the model picker, profiles (general / inspect / planner) and skills |
+| 14 | [plugins.md](plugins.md) | Plugins: new nodes and `inspect_*` analyses in `<home>/plugins/`, tested out of process before install |
 | 12 | [device.md](device.md) | Per-node device (`cpu`, `cuda:N`, `inherit`, …), the server device list, Inspector device |
 
 ## Quick start
