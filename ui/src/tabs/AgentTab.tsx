@@ -316,7 +316,9 @@ function ModelPicker({
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [text, setText] = useState(model)
-  useEffect(() => setText(model), [model])
+  useEffect(() => {
+    setText(model)
+  }, [model])
 
   const load = useCallback(() => {
     if (!provider) return
@@ -381,7 +383,11 @@ function ModelPicker({
 
 function Timeline({ events }: { events: AgentEvent[] }) {
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [events.length])
+  // Braces matter: newer browsers return a Promise from scrollIntoView, and an
+  // effect's return value is called as its cleanup ("W is not a function").
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' })
+  }, [events.length])
   return (
     <div style={{ flex: 1, overflow: 'auto', padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 6 }}>
       {!events.length && (

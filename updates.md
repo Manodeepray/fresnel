@@ -22,10 +22,16 @@ names) differ from the lockfile build. Fix: make the next error self-locating.
 - `ui/vite.config.ts`: `build.sourcemap: true`, so production traces name real source lines.
 - `ui/src/components/ErrorBoundary.tsx`: shows the component stack and the top stack frames under the message.
 - `docs/placeholder-tabs.md`: notes both.
+- `ui/src/tabs/AgentTab.tsx`: Timeline scroll effect and ModelPicker setText effect now have block bodies.
 ### Key Decisions Made This Session
 - No speculative fix to AgentTab: no code path in it produces this error. Ask
   the user to `npm ci` (exact lockfile install) + rebuild; if it repeats, the
   error box now says where.
+- **Root cause found** (the new error box + source map paid off at once):
+  `Timeline`'s `useEffect(() => end.current?.scrollIntoView(...))` returned
+  scrollIntoView's result. Newer Chrome/Edge return a Promise there; React
+  called it as the effect cleanup. Fixed with a block body (also on the
+  `setText` effect, for consistency). Rule: effects always use `{ }` bodies.
 
 ## Session: 2026-12-01 (cont. 11) — agent harness, part 2 (Claude wrote all code)
 ### Context
