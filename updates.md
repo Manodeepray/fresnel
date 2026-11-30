@@ -5,6 +5,28 @@
 
 ---
 
+## Session: 2026-12-01 (cont. 12) — "W is not a function" in the Agent tab (Claude wrote all code)
+### Context
+On the server, a new Agent session showed the ErrorBoundary with "W is not a
+function". It could not be reproduced locally: the same commit, a fake
+Azure-compatible model (tool call → result → reply), and a new session all
+render fine in headless Chrome. Mapped every bare `W(` in the local bundle via
+its source map: none is in our code (React effect-cleanup / transition
+internals), and every Agent tab effect returns undefined or a function. Most
+likely the server's `node_modules` differ, so its bundle (and the minified
+names) differ from the lockfile build. Fix: make the next error self-locating.
+### Files Read
+- `ui/src/tabs/AgentTab.tsx` (all effects), `ui/src/components/ErrorBoundary.tsx`, `ui/vite.config.ts`
+- `react-dom-client.production.js` (what calls a minified `W`), `ui/package-lock.json` (React versions)
+### Files Created / Edited
+- `ui/vite.config.ts`: `build.sourcemap: true`, so production traces name real source lines.
+- `ui/src/components/ErrorBoundary.tsx`: shows the component stack and the top stack frames under the message.
+- `docs/placeholder-tabs.md`: notes both.
+### Key Decisions Made This Session
+- No speculative fix to AgentTab: no code path in it produces this error. Ask
+  the user to `npm ci` (exact lockfile install) + rebuild; if it repeats, the
+  error box now says where.
+
 ## Session: 2026-12-01 (cont. 11) — agent harness, part 2 (Claude wrote all code)
 ### Context
 Finished the harness the user asked for: skills, training + evaluation loop,
