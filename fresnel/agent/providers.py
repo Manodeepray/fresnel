@@ -31,6 +31,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
+from urllib.parse import urlsplit, urlunsplit
 
 from fresnel.errors import FresnelError
 
@@ -148,6 +149,60 @@ class ProviderConfig:
         return available.get(preferred) or next(iter(available.values()))
 
 
+# Accepted spellings, so a .env written for the `openai` library's AzureOpenAI
+# client works as is. Matching ignores case and underscores
+# (azure_open_ai_api_key == AZURE_OPENAI_API_KEY).
+AZURE_ALIASES = {
+    "key": ("AZURE_OPENAI_API_KEY", "AZURE_API_KEY", "AZURE_OPENAI_KEY"),
+    "endpoint": ("AZURE_OPENAI_ENDPOINT", "AZURE_ENDPOINT", "AZURE_OPENAI_BASE_URL"),
+    "version": (
+        "AZURE_OPENAI_API_VERSION",
+        "OPENAI_API_VERSION",
+        "AZURE_API_VERSION",
+        "API_VERSION",
+    ),
+    "deployment": (
+        "AZURE_OPENAI_DEPLOYMENT",
+        "AZURE_OPENAI_DEPLOYMENT_NAME",
+        "AZURE_DEPLOYMENT",
+        "AZURE_DEPLOYMENT_NAME",
+        "AZURE_OPENAI_MODEL",
+    ),
+    "deployments": ("AZURE_OPENAI_DEPLOYMENTS", "AZURE_DEPLOYMENTS"),
+}
+
+
+def _norm(name: str) -> str:
+    return name.upper().replace("_", "")
+
+
+def _azure_env(env: dict[str, str]) -> dict[str, str]:
+    by_norm: dict[str, str] = {}
+    for k, v in env.items():
+        if v and v.strip():
+            by_norm.setdefault(_norm(k), v.strip().strip("\"'"))
+    return {
+        field: next((by_norm[_norm(n)] for n in names if _norm(n) in by_norm), "")
+        for field, names in AZURE_ALIASES.items()
+    }
+
+
+def _azure_base(endpoint: str) -> str:
+    """The endpoint as the `openai` library's AzureOpenAI uses it: requests go
+    to `<endpoint>/openai/deployments/<name>/...`. Only a trailing `/openai` or
+    `/openai/deployments/...` pasted from the portal is dropped; hosts and
+    gateway path prefixes (internal proxies) are kept as given."""
+    endpoint = endpoint.rstrip("/")
+    parts = urlsplit(endpoint)
+    path = parts.path
+    cut = path.find("/openai/deployments")
+    if cut >= 0:
+        path = path[:cut]
+    elif path.endswith("/openai"):
+        path = path[: -len("/openai")]
+    return urlunsplit((parts.scheme, parts.netloc, path, "", "")).rstrip("/")
+
+
 def configured(env: dict[str, str] | None = None) -> dict[str, ProviderConfig]:
     """Every provider with credentials in the environment, in preference order."""
     env = _env(env)
@@ -178,21 +233,21 @@ def configured(env: dict[str, str] | None = None) -> dict[str, ProviderConfig]:
             model_for("openai", DEFAULT_MODELS["openai"]),
         )
         preferred = preferred or "openai"
-    if env.get("AZURE_OPENAI_API_KEY") and env.get("AZURE_OPENAI_ENDPOINT"):
-        deployments = _split(env.get("AZURE_OPENAI_DEPLOYMENTS", ""))
-        default = env.get("AZURE_OPENAI_DEPLOYMENT") or (
-            deployments[0] if deployments else ""
+    az = _azure_env(env)
+    if az["key"] and az["endpoint"]:
+        deployments = _split(az["deployments"])
+        default = az["deployment"] or (deployments[0] if deployments else "")
+        # No deployment named: still offer Azure; the user types the
+        # deployment name in the model box (the chat call says so if empty).
+        out["azure"] = ProviderConfig(
+            "azure",
+            az["key"],
+            _azure_base(az["endpoint"]),
+            model_for("azure", default),
+            api_version=az["version"] or AZURE_API_VERSION,
+            models=tuple(dict.fromkeys(d for d in (default, *deployments) if d)),
         )
-        if default:
-            out["azure"] = ProviderConfig(
-                "azure",
-                env["AZURE_OPENAI_API_KEY"],
-                env["AZURE_OPENAI_ENDPOINT"].rstrip("/"),
-                model_for("azure", default),
-                api_version=env.get("AZURE_OPENAI_API_VERSION") or AZURE_API_VERSION,
-                models=tuple(dict.fromkeys((default, *deployments))),
-            )
-            preferred = preferred or "azure"
+        preferred = preferred or "azure"
     if env.get("FRESNEL_AGENT_BASE_URL"):
         out["custom"] = ProviderConfig(
             "custom",
@@ -299,7 +354,12 @@ class OpenAICompatible:
 
     def __init__(self, config: ProviderConfig, *, timeout: float = 120.0) -> None:
         if not config.model:
-            raise ProviderError(f"{config.kind}: no model chosen")
+            raise ProviderError(
+                "azure: no deployment chosen; type your deployment name in the model "
+                "box, or set AZURE_OPENAI_DEPLOYMENT in .env"
+                if config.kind == "azure"
+                else f"{config.kind}: no model chosen"
+            )
         self.config = config
         self.name = config.kind
         self.model = config.model

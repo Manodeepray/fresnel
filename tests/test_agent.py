@@ -21,6 +21,7 @@ from fresnel.agent import (
     Workspace,
 )
 from fresnel.agent.providers import (
+    OpenAICompatible,
     ProviderConfig,
     ProviderError,
     describe_config,
@@ -500,3 +501,53 @@ def test_api_session_roundtrip(home: Path) -> None:
         del app.state.agent_provider
         if hasattr(app.state, "agent"):
             del app.state.agent
+
+
+def test_azure_accepts_openai_library_names() -> None:
+    # the spellings the `openai` AzureOpenAI client reads, in any case
+    env = {
+        "azure_open_ai_api_key": "k",
+        "Azure_Endpoint": "https://res.openai.azure.com/openai/deployments/x/",
+        "OPENAI_API_VERSION": "2024-06-01",
+        "AZURE_OPENAI_DEPLOYMENT_NAME": "gpt-4o",
+    }
+    cfg = ProviderConfig.from_env(env, kind="azure")
+    assert cfg.base_url == "https://res.openai.azure.com"
+    assert cfg.api_version == "2024-06-01"
+    assert cfg.chat_url() == (
+        "https://res.openai.azure.com/openai/deployments/gpt-4o/chat/completions"
+        "?api-version=2024-06-01"
+    )
+
+
+def test_azure_without_deployment_is_offered_but_asks_for_one() -> None:
+    env = {
+        "AZURE_OPENAI_API_KEY": "k",
+        "AZURE_ENDPOINT": "https://res.openai.azure.com",
+    }
+    cfg = ProviderConfig.from_env(env, kind="azure")
+    assert cfg.model == "" and cfg.models == ()
+    with pytest.raises(ProviderError, match="deployment"):
+        OpenAICompatible(cfg)
+    assert OpenAICompatible(cfg.with_model("my-dep")).model == "my-dep"
+
+
+@pytest.mark.parametrize(
+    "endpoint, base",
+    [
+        ("https://openai-gw.corp.example/", "https://openai-gw.corp.example"),
+        ("https://gw.corp.example/llm/azure", "https://gw.corp.example/llm/azure"),
+        ("https://gw.corp.example/llm/openai", "https://gw.corp.example/llm"),
+        (
+            "https://r.openai.azure.com/openai/deployments/x/chat",
+            "https://r.openai.azure.com",
+        ),
+    ],
+)
+def test_azure_internal_endpoints_kept(endpoint: str, base: str) -> None:
+    env = {"AZURE_API_KEY": "k", "AZURE_ENDPOINT": endpoint, "API_VERSION": "v1"}
+    cfg = ProviderConfig.from_env(env, kind="azure").with_model("dep")
+    assert (
+        cfg.chat_url()
+        == f"{base}/openai/deployments/dep/chat/completions?api-version=v1"
+    )

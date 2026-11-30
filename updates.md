@@ -35,6 +35,7 @@ dataset download, agent-written nodes and interp tools, and agent profiles
 - Checkpoint refs only (`run:<id>/<tag>`), never paths, for every agent tool.
 - Profiles are the extension point for future agent kinds (sub-agents and memory build on them later).
 - Real downloads tested after the user's OK: tiny Shakespeare by URL (1.1 MB, 65 chars, loads as `char_dataset`) and 1 MB of `hf:roneneldan/TinyStories`, both in `.fresnel/datasets/`. Installed `datasets` 5.2.0 and added `datasets>=3.0` to the `hf` extra (`pyproject.toml`) and `requirements.txt`. Real LLM calls still not run.
+- Azure provider (`fresnel/agent/providers.py`): accepts the `openai` library's env names (`AZURE_ENDPOINT`, `API_VERSION`, ...; case/underscore-insensitive, `AZURE_ALIASES`), keeps internal-gateway endpoints as given (`_azure_base`), is offered even without a deployment (type it in the model box). Tests in `tests/test_agent.py`; `.env.example` and `docs/agent.md` updated. The user's server `.env` uses `AZURE_ENDPOINT` + `API_VERSION`.
 - Added `requirements.lock` (pip freeze of the passing env, minus torch/nvidia) and a backtracking section in `docs/install.md`: the server's `pip install -e ".[all,dev]"` was backtracking.
 
 ## Session: 2026-11-30 (cont. 10) — agent harness, part 1 (Claude wrote all code)
