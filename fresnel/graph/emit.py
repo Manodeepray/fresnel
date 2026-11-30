@@ -120,6 +120,12 @@ class EmitContext:
     inputs: dict[str, str]
     names: NameAllocator
     imports: ImportCollector
+    var_name: str | None = None
+    """A variable name the compiler already allocated for this node, if any.
+
+    Set for the stages of a multi-stage graph, where the stage is referred to by
+    name (`pipeline.stage("sft")`) before its own line is emitted.
+    """
     extra: dict[str, str] = field(default_factory=dict)
     """Expressions the compiler injects that are not graph edges.
 

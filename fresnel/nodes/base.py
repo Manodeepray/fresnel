@@ -235,6 +235,20 @@ class ProcessNode(Node):
     control_arg: ClassVar[str | None] = "control"
     """Keyword the compiler passes the control-channel expression as."""
 
+    stage_arg: ClassVar[str | None] = "stage"
+    """Keyword the compiler passes a pipeline stage as, in a multi-stage graph.
+
+    `None` means this process cannot run as one stage of several, and validation
+    rejects graphs that try.
+    """
+
+    output_attrs: ClassVar[dict[str, str]] = {"model": "model"}
+    """Output ports that are an *attribute* of the run rather than the run itself.
+
+    A trainer's `model` output is `run.model`, the trained model, which is what
+    a later stage takes as its input. Ports not listed here are the run object.
+    """
+
     @classmethod
     def emit(cls, ctx: EmitContext) -> Emission:
         """Assign the run, then start it.
@@ -243,11 +257,16 @@ class ProcessNode(Node):
         declares: `steps` and `checkpoint` are views onto the same run, not
         separate return values, so every output port maps to the same variable.
         """
-        var = ctx.var(cls.var_hint or "run")
+        var = ctx.var_name or ctx.var(cls.var_hint or "run")
         call = cls.build_call(ctx)
         return Emission(
             code=f"{var} = {call}\n{var}.start()\n",
-            outputs=dict.fromkeys(cls.outputs, var),
+            outputs={
+                port: f"{var}.{cls.output_attrs[port]}"
+                if port in cls.output_attrs
+                else var
+                for port in cls.outputs
+            },
         )
 
     @classmethod

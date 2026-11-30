@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
-from fresnel.lib.models import NanoGPT, nano_gpt, resolve_device
+from fresnel.lib.devices import list_devices, resolve_device
+from fresnel.lib.models import NanoGPT, from_checkpoint, nano_gpt
 
-__all__ = ["NanoGPT", "nano_gpt", "resolve_device"]
+__all__ = ["NanoGPT", "from_checkpoint", "list_devices", "nano_gpt", "resolve_device"]

@@ -1,0 +1,34 @@
+# FRESNEL — everything needed to run the full app (library, runs, API, UI backend).
+# Mirrors `pip install -e ".[all,dev]"` in pyproject.toml; keep the two in sync.
+#
+#   pip install -r requirements.txt
+#   pip install -e . --no-deps        # the fresnel package itself + `fresnel` CLI
+#
+# GPU: install torch from the PyTorch index FIRST, matching your CUDA version, e.g.
+#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+# then this file (pip keeps the CUDA build since it satisfies torch>=2.2).
+# CPU-only machines can skip that step. See docs/install.md.
+
+# training + interp
+torch>=2.2
+numpy>=1.26
+transformers>=4.44        # Hugging Face models (GPT-2 etc.) in the Inspector
+
+# metrics storage
+duckdb>=1.0
+
+# API server (fresnel serve / uvicorn api.main:app)
+fastapi>=0.115
+uvicorn[standard]>=0.30
+websockets>=12
+
+# optional: Weights & Biases logging
+wandb>=0.17
+
+# dev: tests, lint, types
+pytest>=8.0
+pytest-cov>=5.0
+httpx>=0.27               # FastAPI TestClient; agent LLM client
+python-dotenv>=1.0        # agent: API key from .env
+ruff>=0.6
+mypy>=1.11

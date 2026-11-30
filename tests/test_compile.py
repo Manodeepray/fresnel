@@ -182,3 +182,41 @@ class TestExampleGraph:
         assert compile_graph(moved, timestamp=TIMESTAMP) == compile_graph(
             original, timestamp=TIMESTAMP
         )
+
+
+class TestPipeline:
+    """Several chained trainers compile to one `Pipeline` with ordered stages."""
+
+    @pytest.fixture
+    def pipeline_source(self) -> str:
+        graph = Graph.load("examples/graphs/arith_pipeline.json")
+        return compile_graph(graph, timestamp=TIMESTAMP)
+
+    def test_is_valid_python(self, pipeline_source: str) -> None:
+        ast.parse(pipeline_source)
+
+    def test_one_pipeline_one_control_channel(self, pipeline_source: str) -> None:
+        assert pipeline_source.count("fresnel.train.Pipeline(") == 1
+        assert pipeline_source.count("fresnel.runtime.ControlFile(") == 1
+        assert '["sft", "grpo", "dpo"]' in pipeline_source
+        # Step counts, so the UI knows the whole run's length from step 1.
+        assert "steps=[600, 150, 150]" in pipeline_source
+
+    def test_stages_run_in_chain_order(self, pipeline_source: str) -> None:
+        order = [
+            pipeline_source.index(s)
+            for s in ("sft.start()", "grpo.start()", "dpo.start()")
+        ]
+        assert order == sorted(order)
+
+    def test_each_stage_trains_the_previous_stages_model(
+        self, pipeline_source: str
+    ) -> None:
+        grpo = pipeline_source[pipeline_source.index("grpo = ") :]
+        assert grpo.split("(", 1)[1].lstrip().startswith("sft.model,")
+        dpo = pipeline_source[pipeline_source.index("dpo = ") :]
+        assert dpo.split("(", 1)[1].lstrip().startswith("grpo.model,")
+        assert 'stage=pipeline.stage("dpo")' in pipeline_source
+
+    def test_single_trainer_graphs_are_unchanged(self, source: str) -> None:
+        assert "Pipeline" not in source and "stage=" not in source

@@ -17,6 +17,7 @@ Three properties fall out of that, none of which needed extra machinery:
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -25,7 +26,13 @@ from pathlib import Path
 
 from fresnel.graph.compile import compile_graph
 from fresnel.graph.schema import Graph
-from fresnel.runtime.control import ControlFile, RunDirs, RunStatus, new_run_id
+from fresnel.runtime.control import (
+    ControlFile,
+    RunDirs,
+    RunStatus,
+    home_dir,
+    new_run_id,
+)
 
 
 @dataclass(slots=True)
@@ -58,6 +65,9 @@ def prepare(
     Separate from `launch` so the API can show a user the exact script that is
     about to run, and so tests can check compilation without spawning anything.
     """
+    from fresnel.runtime.plugins import enable
+
+    enable(home)  # plugin nodes must be registered before compiling
     rid = run_id or new_run_id()
     dirs = RunDirs.for_run(rid, home).ensure()
 
@@ -84,11 +94,16 @@ def launch(
 
     child_env = dict(os.environ)
     child_env["FRESNEL_RUN_ID"] = rid
-    if home is not None:
-        child_env["FRESNEL_HOME"] = str(home)
+    # Always absolute: the child resolves `runs.duckdb` and `run:` refs against
+    # it, and must agree with the API whatever directory either started in.
+    child_env["FRESNEL_HOME"] = str(home_dir(home))
     # Unbuffered, so `fresnel logs -f` shows progress as it happens rather than
     # in 8 KB bursts.
     child_env["PYTHONUNBUFFERED"] = "1"
+    # Plugin nodes compile to `import fresnel_plugins.<name>`; put them in reach.
+    from fresnel.runtime.plugins import pythonpath
+
+    child_env["PYTHONPATH"] = pythonpath(home)
     if env:
         child_env.update(env)
 
@@ -106,10 +121,17 @@ def launch(
 
 
 def is_alive(pid: int) -> bool:
-    """Whether a process exists.
+    """Whether a process is still actually running.
 
-    Signal 0 performs the permission and existence checks without delivering
-    anything -- the standard way to ask "is this pid still there".
+    Signal 0 performs the existence and permission checks without delivering
+    anything -- the usual way to ask "is this pid still there". On its own that
+    is not enough here: the launching process never waits on its children, so a
+    finished run stays a **zombie** until its parent exits, and signal 0
+    succeeds against a zombie. The API would then report a completed run as
+    still alive.
+
+    So on Linux the process state is checked too. Everywhere else, signal 0 is
+    all there is, and the caller should fall back to the run's recorded status.
     """
     if pid <= 0:
         return False
@@ -118,5 +140,28 @@ def is_alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     except PermissionError:
+        # Someone else's process -- it exists, and it is not our zombie.
         return True
-    return True
+
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return True
+
+    # Field 3 is the state code, after `comm`, which may itself contain spaces
+    # inside parentheses -- so split from the closing paren, not from the start.
+    _, _, rest = stat.rpartition(")")
+    state = rest.split()[0] if rest.split() else ""
+    return state not in {"Z", "X", "x"}
+
+
+def reap_finished(pids: list[int]) -> None:
+    """Clear zombies for runs that have exited.
+
+    Called by the API when it lists runs. `waitpid` with `WNOHANG` returns
+    immediately for a child that is still running, so this never blocks.
+    """
+    for pid in pids:
+        # Not our child, or already reaped: both are fine.
+        with contextlib.suppress(ChildProcessError, OSError):
+            os.waitpid(pid, os.WNOHANG)

@@ -9,12 +9,14 @@ from __future__ import annotations
 
 from fresnel.runtime.control import (
     FRESNEL_HOME,
+    METRICS_DB,
     ControlCommand,
     ControlFile,
     NullControl,
     RunDirs,
     RunStatus,
     list_runs,
+    metrics_db,
     new_run_id,
 )
 from fresnel.runtime.events import (
@@ -35,6 +37,7 @@ __all__ = [
     "FRESNEL_HOME",
     "HOOK_CAPTURES",
     "LOGGER_PRIORITY",
+    "METRICS_DB",
     "BaseObserver",
     "Capture",
     "ControlCommand",
@@ -49,6 +52,7 @@ __all__ = [
     "StepEvent",
     "Storage",
     "list_runs",
+    "metrics_db",
     "new_run_id",
     "write_npy",
 ]

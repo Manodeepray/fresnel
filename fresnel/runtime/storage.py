@@ -17,12 +17,14 @@ Importing `fresnel.runtime` must stay cheap for the API process.
 
 from __future__ import annotations
 
+import functools
 import json
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
+from fresnel.runtime.control import metrics_db
 from fresnel.runtime.events import StepEvent
 
 if TYPE_CHECKING:
@@ -71,19 +73,63 @@ CREATE INDEX IF NOT EXISTS idx_artifact_run ON artifacts (run_id, kind);
 """
 
 
+_F = TypeVar("_F", bound=Callable[..., Any])
+
+#: How long to wait for another process's DuckDB lock before giving up.
+LOCK_TIMEOUT = 5.0
+
+
+def _op(fn: _F) -> _F:
+    """Mark a public operation: the connection is released when it returns.
+
+    DuckDB allows **one process** to hold a database file at a time. A training
+    run that kept its connection open would lock the API out of the metrics for
+    the whole run -- exactly when the UI wants them. So each operation (or each
+    `with storage:` block) opens, works, and lets go. Writes are buffered, so
+    the trainer holds the lock for milliseconds per flush, not per step.
+    """
+
+    @functools.wraps(fn)
+    def wrapper(self: Storage, *args: Any, **kwargs: Any) -> Any:
+        self._depth += 1
+        try:
+            return fn(self, *args, **kwargs)
+        finally:
+            self._depth -= 1
+            if self._depth == 0 and not self.hold:
+                self._release()
+
+    return wrapper  # type: ignore[return-value]
+
+
 class Storage:
     """A DuckDB-backed metric store.
 
     Writes are buffered. A per-step insert costs more than a training step on a
     small CPU model, which would make FRESNEL's overhead visible in exactly the
     setup people use to try it out.
+
+    Connections are short-lived (see `_op`) so a live run and the API can share
+    the file. Pass `hold=True` for single-process batch work where reopening
+    would be wasted effort.
     """
 
-    def __init__(self, path: str | Path = "runs.duckdb", *, buffer: int = 200) -> None:
-        self.path = Path(path)
+    def __init__(
+        self,
+        path: str | Path = "runs.duckdb",
+        *,
+        buffer: int = 200,
+        hold: bool = False,
+        lock_timeout: float = LOCK_TIMEOUT,
+    ) -> None:
+        # Relative paths resolve against the FRESNEL home, not the cwd.
+        self.path = metrics_db(path)
         self.buffer_limit = max(1, buffer)
+        self.hold = hold
+        self.lock_timeout = lock_timeout
         self._conn: duckdb.DuckDBPyConnection | None = None
         self._pending: list[tuple[str, int, float, str, float]] = []
+        self._depth = 0
 
     # -- connection ----------------------------------------------------------
 
@@ -92,25 +138,44 @@ class Storage:
             import duckdb  # deferred: optional dependency
 
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self._conn = duckdb.connect(str(self.path))
+            deadline = time.monotonic() + self.lock_timeout
+            delay = 0.01
+            while True:
+                try:
+                    self._conn = duckdb.connect(str(self.path))
+                    break
+                except duckdb.IOException as exc:
+                    # Another process (a run, or the API) holds the file for
+                    # a moment. Wait it out; give up only after lock_timeout.
+                    if "lock" not in str(exc).lower() or time.monotonic() > deadline:
+                        raise
+                    time.sleep(delay)
+                    delay = min(delay * 2, 0.2)
             self._conn.execute(SCHEMA)
         return self._conn
 
-    def close(self) -> None:
-        self.flush()
+    def _release(self) -> None:
         if self._conn is not None:
             self._conn.close()
             self._conn = None
 
+    def close(self) -> None:
+        self.flush()
+        self._release()
+
     def __enter__(self) -> Storage:
+        self._depth += 1
         self.connect()
         return self
 
     def __exit__(self, *exc: object) -> None:
-        self.close()
+        self._depth -= 1
+        if self._depth == 0:
+            self.close()
 
     # -- writes --------------------------------------------------------------
 
+    @_op
     def record_run(
         self,
         run_id: str,
@@ -145,12 +210,14 @@ class Storage:
             ],
         )
 
+    @_op
     def set_run_status(self, run_id: str, status: str) -> None:
         self.connect().execute(
             "UPDATE runs SET status = ?, updated_at = ? WHERE run_id = ?",
             [status, time.time(), run_id],
         )
 
+    @_op
     def log_event(self, event: StepEvent) -> None:
         """Buffer one step's scalars. Flushes when the buffer fills."""
         if event.loss is not None:
@@ -168,21 +235,19 @@ class Storage:
         if len(self._pending) >= self.buffer_limit:
             self.flush()
 
+    @_op
     def flush(self) -> None:
         if not self._pending:
             return
-        if self._conn is None:
-            # Never connected, so nothing can be written. Drop the buffer rather
-            # than opening a database during what might be teardown.
-            self._pending.clear()
-            return
-        self._conn.executemany(
+        # Connections are opened per operation (see `_op`), so open one here.
+        self.connect().executemany(
             "INSERT INTO metric_points (run_id, step, wall_time, key, value)"
             " VALUES (?, ?, ?, ?, ?)",
             self._pending,
         )
         self._pending.clear()
 
+    @_op
     def log_artifact(
         self,
         run_id: str,
@@ -197,6 +262,7 @@ class Storage:
             [run_id, step, kind, str(path), json.dumps(dict(meta or {})), time.time()],
         )
 
+    @_op
     def log_alert(
         self,
         run_id: str,
@@ -212,8 +278,17 @@ class Storage:
             [run_id, step, severity, source, message, time.time()],
         )
 
+    @_op
+    def delete_run(self, run_id: str) -> None:
+        """Remove every row for `run_id`. Used by `fresnel.runtime.meta.delete_run`."""
+        self.flush()
+        conn = self.connect()
+        for table in ("metric_points", "artifacts", "alerts", "runs"):
+            conn.execute(f"DELETE FROM {table} WHERE run_id = ?", [run_id])
+
     # -- reads ---------------------------------------------------------------
 
+    @_op
     def series(self, run_id: str, key: str) -> list[tuple[int, float]]:
         self.flush()
         rows = (
@@ -227,6 +302,7 @@ class Storage:
         )
         return [(int(s), float(v)) for s, v in rows]
 
+    @_op
     def keys(self, run_id: str) -> list[str]:
         self.flush()
         rows = (
@@ -239,6 +315,7 @@ class Storage:
         )
         return [r[0] for r in rows]
 
+    @_op
     def runs(self) -> list[dict[str, Any]]:
         rows = (
             self.connect()
@@ -248,6 +325,7 @@ class Storage:
         columns = [d[0] for d in self.connect().description or []]
         return [dict(zip(columns, row, strict=False)) for row in rows]
 
+    @_op
     def artifacts(self, run_id: str, kind: str | None = None) -> list[dict[str, Any]]:
         sql = "SELECT step, kind, path, meta FROM artifacts WHERE run_id = ?"
         params: list[Any] = [run_id]
@@ -265,6 +343,7 @@ class Storage:
             for s, k, p, m in rows
         ]
 
+    @_op
     def latest(
         self, run_id: str, keys: Sequence[str] | None = None
     ) -> dict[str, float]:

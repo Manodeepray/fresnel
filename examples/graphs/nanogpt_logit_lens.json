@@ -12,7 +12,10 @@
         "block_size": 128,
         "split": 0.9
       },
-      "pos": [80, 160]
+      "pos": [
+        80,
+        160
+      ]
     },
     {
       "id": "model",
@@ -24,7 +27,10 @@
         "block_size": 128,
         "device": "cpu"
       },
-      "pos": [380, 160]
+      "pos": [
+        380,
+        160
+      ]
     },
     {
       "id": "train",
@@ -36,9 +42,12 @@
         "warmup_steps": 50,
         "eval_every": 100,
         "checkpoint_every": 250,
-        "device": "cpu"
+        "device": "inherit"
       },
-      "pos": [700, 160]
+      "pos": [
+        700,
+        160
+      ]
     },
     {
       "id": "lens",
@@ -48,7 +57,10 @@
         "top_k": 5,
         "layers": "all"
       },
-      "pos": [1040, 60]
+      "pos": [
+        1040,
+        60
+      ]
     },
     {
       "id": "log",
@@ -57,14 +69,62 @@
         "db": "runs.duckdb",
         "every": 1
       },
-      "pos": [1040, 220]
+      "pos": [
+        1040,
+        220
+      ]
     }
   ],
   "edges": [
-    { "from": ["data", "dataset"], "to": ["model", "dataset"] },
-    { "from": ["data", "dataset"], "to": ["train", "dataset"] },
-    { "from": ["model", "model"], "to": ["train", "model"] },
-    { "from": ["train", "steps"], "to": ["lens", "steps"] },
-    { "from": ["train", "steps"], "to": ["log", "steps"] }
+    {
+      "from": [
+        "data",
+        "dataset"
+      ],
+      "to": [
+        "model",
+        "dataset"
+      ]
+    },
+    {
+      "from": [
+        "data",
+        "dataset"
+      ],
+      "to": [
+        "train",
+        "dataset"
+      ]
+    },
+    {
+      "from": [
+        "model",
+        "model"
+      ],
+      "to": [
+        "train",
+        "model"
+      ]
+    },
+    {
+      "from": [
+        "train",
+        "steps"
+      ],
+      "to": [
+        "lens",
+        "steps"
+      ]
+    },
+    {
+      "from": [
+        "train",
+        "steps"
+      ],
+      "to": [
+        "log",
+        "steps"
+      ]
+    }
   ]
 }

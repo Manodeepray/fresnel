@@ -21,7 +21,9 @@ ship with FRESNEL.
 from __future__ import annotations
 
 import importlib
+import sys
 from collections.abc import Iterator, Mapping
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from fresnel.errors import RegistryError
@@ -35,6 +37,7 @@ _BUILTIN_MODULES: tuple[str, ...] = (
     "fresnel.nodes.data",
     "fresnel.nodes.models",
     "fresnel.nodes.train",
+    "fresnel.nodes.rewards",
     "fresnel.nodes.interp",
     "fresnel.nodes.logging",
 )
@@ -52,7 +55,11 @@ def register_node(cls: N) -> N:
     cls.check_declaration()
 
     existing = _REGISTRY.get(cls.type)
-    if existing is not None and existing is not cls:
+    reloaded = existing is not None and (
+        f"{existing.__module__}.{existing.__qualname__}"
+        == f"{cls.__module__}.{cls.__qualname__}"
+    )  # the same class from a re-imported module (a reinstalled plugin)
+    if existing is not None and existing is not cls and not reloaded:
         raise RegistryError(
             f"node type {cls.type!r} is already registered by "
             f"{existing.__module__}.{existing.__qualname__}"
@@ -105,13 +112,75 @@ def descriptors() -> list[NodeDescriptor]:
 
 
 def load_builtin_nodes() -> None:
-    """Import the node modules that ship with FRESNEL.
+    """Import the node modules that ship with FRESNEL, then any plugins.
 
     Idempotent -- `importlib.import_module` is cached, and `register_node`
     tolerates re-registering the identical class.
     """
     for module in _BUILTIN_MODULES:
         importlib.import_module(module)
+    for directory in list(_PLUGIN_DIRS):
+        load_plugins(directory)
+
+
+# -- plugins --------------------------------------------------------------------
+#
+# A plugin is a module `fresnel_plugins/<name>.py` under a plugin directory
+# (normally `<FRESNEL_HOME>/plugins`). It holds library functions plus
+# `@register_node` declarations whose `target` points at them, so codegen emits
+# `import fresnel_plugins.<name>` like any other import. The directory goes on
+# `sys.path` here and on the run's PYTHONPATH (`runtime/launch.py`). A plugin
+# that fails to import is recorded in `plugin_errors()` and skipped: one broken
+# plugin must not take the palette down.
+
+PLUGIN_PACKAGE = "fresnel_plugins"
+_PLUGIN_DIRS: list[Path] = []
+_PLUGIN_ERRORS: dict[str, str] = {}
+
+
+def load_plugins(directory: Path | str) -> list[str]:
+    """Import every plugin module under `directory`; return their module names.
+
+    Remembers the directory, so later `load_builtin_nodes()` calls pick up
+    plugins added since.
+    """
+    directory = Path(directory).resolve()
+    if directory not in _PLUGIN_DIRS:
+        _PLUGIN_DIRS.append(directory)
+    package = directory / PLUGIN_PACKAGE
+    if not package.is_dir():
+        return []
+    if str(directory) not in sys.path:
+        sys.path.insert(0, str(directory))
+    loaded = []
+    for path in sorted(package.glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        module = f"{PLUGIN_PACKAGE}.{path.stem}"
+        loaded.append(module)
+        if module in sys.modules:
+            continue
+        try:
+            importlib.import_module(module)
+            _PLUGIN_ERRORS.pop(module, None)
+        except Exception as exc:  # a broken plugin is reported, never fatal
+            sys.modules.pop(module, None)
+            _PLUGIN_ERRORS[module] = f"{type(exc).__name__}: {exc}"
+    return loaded
+
+
+def reload_plugin(module: str) -> None:
+    """Re-import one plugin module (after it was rewritten on disk)."""
+    importlib.invalidate_caches()
+    if module in sys.modules:
+        importlib.reload(sys.modules[module])
+    else:
+        importlib.import_module(module)
+    _PLUGIN_ERRORS.pop(module, None)
+
+
+def plugin_errors() -> dict[str, str]:
+    return dict(_PLUGIN_ERRORS)
 
 
 def clear_registry() -> None:

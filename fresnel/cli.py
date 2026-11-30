@@ -15,6 +15,7 @@ the first researcher on a cluster with no browser would be stuck.
     fresnel stop <run_id>
     fresnel logs <run_id> -f
     fresnel eject <run_id>             # the script that actually ran
+    fresnel serve [--host H --port P]  # API + built UI in one process
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import argparse
 import json
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from fresnel.errors import FresnelError
@@ -39,6 +41,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 1
     try:
+        from fresnel.runtime.plugins import enable
+
+        enable(args.home)  # user plugin nodes are part of the palette
         return int(args.func(args) or 0)
     except FresnelError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -107,6 +112,17 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("run_id")
     p.set_defaults(func=cmd_eject)
 
+    p = sub.add_parser("serve", help="Serve the API and the built UI on one port")
+    p.add_argument(
+        "--host", default="127.0.0.1", help="Bind address (default: loopback only)"
+    )
+    p.add_argument("--port", type=int, default=8000)
+    p.add_argument(
+        "--token",
+        help="Require this token. Generated automatically when --host is not loopback.",
+    )
+    p.set_defaults(func=cmd_serve)
+
     return parser
 
 
@@ -167,7 +183,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(f"  script {run.script}")
     print(f"  pause  fresnel pause {run.run_id}")
     if args.follow:
-        _tail(run.dirs.stdout, follow=True, lines=0)
+        _tail(
+            run.dirs.stdout, follow=True, lines=-1, done=_run_ended(run.dirs, run.pid)
+        )
     return 0
 
 
@@ -216,7 +234,13 @@ def _make_control_cmd(command: ControlCommand) -> object:
 
 def cmd_logs(args: argparse.Namespace) -> int:
     dirs = RunDirs.for_run(args.run_id, args.home)
-    _tail(dirs.stdout, follow=args.follow, lines=args.lines)
+    pid = ControlFile(run_id=args.run_id, home=args.home).read_status().get("pid")
+    _tail(
+        dirs.stdout,
+        follow=args.follow,
+        lines=args.lines,
+        done=_run_ended(dirs, pid if isinstance(pid, int) else None),
+    )
     return 0
 
 
@@ -229,15 +253,47 @@ def cmd_eject(args: argparse.Namespace) -> int:
     return 0
 
 
-def _tail(path: Path, *, follow: bool, lines: int) -> None:
+_ENDED = {"stopped", "finished", "failed"}
+
+
+def _run_ended(dirs: RunDirs, pid: int | None) -> Callable[[], bool]:
+    """A check for "this run will write no more output": its status is
+    terminal, or its process is gone (a crash before it could say so)."""
+
+    def ended() -> bool:
+        try:
+            status = json.loads(dirs.status.read_text(encoding="utf-8")).get("status")
+        except (OSError, ValueError):
+            status = None
+        if status in _ENDED:
+            return True
+        return pid is not None and not is_alive(pid)
+
+    return ended
+
+
+def _tail(
+    path: Path,
+    *,
+    follow: bool,
+    lines: int,
+    done: Callable[[], bool] | None = None,
+) -> None:
+    """Print a log. `lines=-1` prints all of it; with `follow`, keep printing
+    until `done()` says the run has ended (or Ctrl-C)."""
+    # A just-launched run may not have created its log yet.
+    deadline = time.monotonic() + (5.0 if follow else 0.0)
+    while not path.is_file() and time.monotonic() < deadline:
+        time.sleep(0.1)
     if not path.is_file():
         print(f"no log at {path}", file=sys.stderr)
         return
 
     with path.open(encoding="utf-8", errors="replace") as fh:
-        if lines:
-            existing = fh.readlines()
-            for line in existing[-lines:]:
+        if lines < 0:
+            print(fh.read(), end="")
+        elif lines:
+            for line in fh.readlines()[-lines:]:
                 print(line, end="")
         else:
             fh.seek(0, 2)
@@ -249,10 +305,40 @@ def _tail(path: Path, *, follow: bool, lines: int) -> None:
                 line = fh.readline()
                 if line:
                     print(line, end="", flush=True)
+                elif done is not None and done():
+                    print(
+                        fh.read(), end="", flush=True
+                    )  # anything written at the very end
+                    return
                 else:
                     time.sleep(0.2)
         except KeyboardInterrupt:
             print()
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    # The CLI is an entry point, like the API, so reaching up to `api/` here
+    # does not break the library's downward layering. Imported lazily: the
+    # server needs the [api] extra, nothing else in the CLI does.
+    if args.home:
+        import os
+
+        from fresnel.runtime import control
+
+        home = Path(args.home).resolve()
+        os.environ["FRESNEL_HOME"] = str(home)
+        control.FRESNEL_HOME = home  # before api/ binds it
+    try:
+        from api.serve import serve
+    except ImportError as exc:
+        print(
+            f"error: cannot start the server ({exc}). Run from the repo root with "
+            'the [api] extra installed: pip install -e ".[all]"',
+            file=sys.stderr,
+        )
+        return 1
+    serve(host=args.host, port=args.port, token=args.token)
+    return 0
 
 
 if __name__ == "__main__":

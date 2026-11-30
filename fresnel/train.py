@@ -2,6 +2,26 @@
 
 from __future__ import annotations
 
-from fresnel.lib.train import TrainLoop, loop
+from fresnel.lib.objectives import (
+    DPO,
+    GRPO,
+    LanguageModeling,
+    Objective,
+    ObjectiveOutput,
+)
+from fresnel.lib.train import Pipeline, Stage, TrainLoop, dpo, grpo, loop, sft
 
-__all__ = ["TrainLoop", "loop"]
+__all__ = [
+    "DPO",
+    "GRPO",
+    "LanguageModeling",
+    "Objective",
+    "ObjectiveOutput",
+    "Pipeline",
+    "Stage",
+    "TrainLoop",
+    "dpo",
+    "grpo",
+    "loop",
+    "sft",
+]

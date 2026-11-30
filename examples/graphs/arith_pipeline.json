@@ -1,0 +1,246 @@
+{
+  "fresnel_version": "0.1",
+  "id": "arith_pipeline",
+  "name": "Arithmetic: SFT -> GRPO -> DPO in one run",
+  "created_at": "2026-11-30T00:00:00Z",
+  "nodes": [
+    {
+      "id": "data",
+      "type": "data.arithmetic",
+      "params": {
+        "n_digits": 2,
+        "block_size": 32
+      },
+      "pos": [
+        60,
+        220
+      ]
+    },
+    {
+      "id": "model",
+      "type": "models.nano_gpt",
+      "params": {
+        "n_layer": 2,
+        "n_head": 2,
+        "d_model": 64,
+        "block_size": 32,
+        "device": "cpu"
+      },
+      "pos": [
+        60,
+        40
+      ]
+    },
+    {
+      "id": "sft",
+      "type": "train.sft",
+      "params": {
+        "steps": 600,
+        "lr": 0.003,
+        "batch_size": 64,
+        "warmup_steps": 20,
+        "eval_every": 100,
+        "checkpoint_every": 200,
+        "device": "inherit"
+      },
+      "pos": [
+        380,
+        120
+      ]
+    },
+    {
+      "id": "correct",
+      "type": "rewards.exact_match",
+      "params": {
+        "weight": 1.0
+      },
+      "pos": [
+        380,
+        340
+      ]
+    },
+    {
+      "id": "fmt",
+      "type": "rewards.format_ok",
+      "params": {
+        "weight": 0.2
+      },
+      "pos": [
+        380,
+        460
+      ]
+    },
+    {
+      "id": "grpo",
+      "type": "train.grpo",
+      "params": {
+        "steps": 150,
+        "lr": 0.0001,
+        "group_size": 8,
+        "prompts_per_step": 8,
+        "beta": 0.04,
+        "eval_every": 25,
+        "checkpoint_every": 50,
+        "device": "inherit"
+      },
+      "pos": [
+        700,
+        200
+      ]
+    },
+    {
+      "id": "dpo",
+      "type": "train.dpo",
+      "params": {
+        "steps": 150,
+        "lr": 0.0001,
+        "beta": 0.1,
+        "pairs_per_step": 16,
+        "eval_every": 25,
+        "checkpoint_every": 50,
+        "device": "inherit"
+      },
+      "pos": [
+        1020,
+        200
+      ]
+    },
+    {
+      "id": "lens",
+      "type": "interp.logit_lens",
+      "params": {
+        "every": 25,
+        "top_k": 5,
+        "layers": "all"
+      },
+      "pos": [
+        1340,
+        120
+      ]
+    },
+    {
+      "id": "log",
+      "type": "logging.duckdb",
+      "params": {
+        "db": "runs.duckdb",
+        "every": 1
+      },
+      "pos": [
+        1340,
+        300
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "data",
+        "dataset"
+      ],
+      "to": [
+        "model",
+        "dataset"
+      ]
+    },
+    {
+      "from": [
+        "data",
+        "dataset"
+      ],
+      "to": [
+        "sft",
+        "dataset"
+      ]
+    },
+    {
+      "from": [
+        "model",
+        "model"
+      ],
+      "to": [
+        "sft",
+        "model"
+      ]
+    },
+    {
+      "from": [
+        "sft",
+        "model"
+      ],
+      "to": [
+        "grpo",
+        "model"
+      ]
+    },
+    {
+      "from": [
+        "data",
+        "dataset"
+      ],
+      "to": [
+        "grpo",
+        "dataset"
+      ]
+    },
+    {
+      "from": [
+        "correct",
+        "reward"
+      ],
+      "to": [
+        "grpo",
+        "reward"
+      ]
+    },
+    {
+      "from": [
+        "fmt",
+        "reward"
+      ],
+      "to": [
+        "grpo",
+        "reward_2"
+      ]
+    },
+    {
+      "from": [
+        "grpo",
+        "model"
+      ],
+      "to": [
+        "dpo",
+        "model"
+      ]
+    },
+    {
+      "from": [
+        "data",
+        "dataset"
+      ],
+      "to": [
+        "dpo",
+        "dataset"
+      ]
+    },
+    {
+      "from": [
+        "sft",
+        "steps"
+      ],
+      "to": [
+        "lens",
+        "steps"
+      ]
+    },
+    {
+      "from": [
+        "sft",
+        "steps"
+      ],
+      "to": [
+        "log",
+        "steps"
+      ]
+    }
+  ]
+}

@@ -20,6 +20,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from fresnel.lib.devices import resolve_device
+
 
 @runtime_checkable
 class Hookable(Protocol):
@@ -197,6 +199,16 @@ class NanoGPT(nn.Module):
             idx = torch.cat([idx, torch.multinomial(probs, 1)], dim=1)
         return idx
 
+    def config(self) -> dict[str, int | float]:
+        """Constructor arguments, so a checkpoint can rebuild this model."""
+        return {
+            "vocab_size": self.vocab_size,
+            "n_layer": self.n_layer,
+            "n_head": self.blocks[0].attn.n_head,  # type: ignore[union-attr,dict-item]
+            "d_model": self.d_model,
+            "block_size": self.block_size,
+        }
+
     def num_params(self) -> int:
         return sum(p.numel() for p in self.parameters())
 
@@ -207,17 +219,6 @@ class NanoGPT(nn.Module):
         targets through this, so the naming contract lives in one place.
         """
         return [(f"blocks.{i}", block) for i, block in enumerate(self.blocks)]
-
-
-def resolve_device(device: str = "cpu") -> str:
-    """Turn `"auto"` into something concrete."""
-    if device != "auto":
-        return device
-    if torch.cuda.is_available():
-        return "cuda"
-    if torch.backends.mps.is_available():
-        return "mps"
-    return "cpu"
 
 
 def nano_gpt(
@@ -253,3 +254,36 @@ def nano_gpt(
         dropout=dropout,
     )
     return model.to(resolve_device(device))
+
+
+def from_checkpoint(path: str, device: str = "cpu") -> NanoGPT:
+    """Rebuild a model from a FRESNEL checkpoint (`<run>/checkpoints/*.pt`).
+
+    `path` may also be `run:<run_id>` or `run:<run_id>/<tag>` to pick a run's
+    checkpoint by id (default tag `final`) without spelling out the directory.
+    The returned model carries `.vocab` (the tokenizer's characters) when the
+    checkpoint recorded one, which is what the Inspector uses to decode tokens.
+    """
+    state = load_checkpoint_state(path, device="cpu")
+    config = state.get("model_config")
+    if not config:
+        raise ValueError(f"{path} has no model_config; it predates from_checkpoint")
+    model = NanoGPT(**config)
+    model.load_state_dict(state["model"])
+    model.vocab = state.get("vocab")  # type: ignore[assignment]
+    return model.to(resolve_device(device))
+
+
+def resolve_checkpoint(path: str, home: str | None = None) -> str:
+    """Turn `run:<id>[/<tag>]` into a checkpoint path; pass real paths through.
+
+    The logic lives in `fresnel.runtime.control.resolve_run_ref` (torch-free,
+    so the API can resolve refs for lineage without importing torch).
+    """
+    from fresnel.runtime.control import resolve_run_ref
+
+    return resolve_run_ref(path, home)
+
+
+def load_checkpoint_state(path: str, device: str = "cpu") -> dict:  # type: ignore[type-arg]
+    return torch.load(resolve_checkpoint(path), map_location=device, weights_only=False)  # type: ignore[no-any-return]

@@ -33,6 +33,8 @@ _LAZY: dict[str, str] = {
     "train": "fresnel.train",
     "interp": "fresnel.interp",
     "logging": "fresnel.logging",
+    "rewards": "fresnel.rewards",
+    "inspector": "fresnel.inspector",
     "runtime": "fresnel.runtime",
     "graph": "fresnel.graph",
     "nodes": "fresnel.nodes",
@@ -77,11 +79,13 @@ if TYPE_CHECKING:
     from fresnel import (
         data,
         graph,
+        inspector,
         interp,
         lib,
         logging,
         models,
         nodes,
+        rewards,
         runtime,
         train,
     )
@@ -89,11 +93,13 @@ if TYPE_CHECKING:
     __all__ = [
         "data",
         "graph",
+        "inspector",
         "interp",
         "lib",
         "logging",
         "models",
         "nodes",
+        "rewards",
         "runtime",
         "train",
     ]

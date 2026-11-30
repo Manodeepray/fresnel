@@ -127,9 +127,13 @@ class TestEveryNode:
 
 
 class TestRegistryShape:
-    def test_exactly_one_process_node_ships_in_v1(self) -> None:
+    def test_every_process_node_is_a_trainer_on_the_shared_loop(self) -> None:
+        # Phase 4 added SFT/DPO/GRPO. They must all go through fresnel.train so
+        # they share control, checkpointing and observers -- no private loops.
         process = [c for c in NODE_CLASSES if c.kind is NodeKind.PROCESS]
-        assert len(process) == 1, "v1 scope is one process node"
+        assert process
+        for cls in process:
+            assert cls.target.startswith("fresnel.train."), cls.type
 
     def test_every_observer_has_a_step_stream_input(self) -> None:
         for cls in NODE_CLASSES:
@@ -167,3 +171,17 @@ class TestRegistryShape:
             [sys.executable, "-c", code], capture_output=True, text=True, check=True
         )
         assert out.stdout.strip() == "False", "building the palette imported torch"
+
+
+def test_every_node_target_resolves_through_the_package_facade() -> None:
+    """Generated scripts do `import fresnel` then `fresnel.<mod>.<fn>`; the lazy
+    façade must expose every module a node targets (regression: fresnel.rewards)."""
+    import fresnel
+
+    for cls in all_nodes().values():
+        mod, _, fn = cls.target.rpartition(".")
+        sub = mod.split(".", 1)[1]
+        obj = getattr(fresnel, sub.split(".")[0])
+        for part in sub.split(".")[1:]:
+            obj = getattr(obj, part)
+        assert callable(getattr(obj, fn)), cls.target

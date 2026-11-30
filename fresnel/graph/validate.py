@@ -11,6 +11,8 @@ showing a user one error at a time when five are visible is needless friction.
 
 from __future__ import annotations
 
+import itertools
+
 from fresnel.errors import ParamError, RegistryError, ValidationError
 from fresnel.graph.ports import PortType
 from fresnel.graph.schema import Graph, NodeInstance
@@ -192,18 +194,83 @@ def _check_required_inputs(
 def _check_process_nodes(
     graph: Graph, classes: dict[str, type[Node]]
 ) -> list[ValidationError]:
+    """One process node, or several that form a chain of training stages.
+
+    Stages run one after another, each training the model the previous one
+    produced, so each must depend on the one before it (normally
+    `sft.model -> grpo.model`). Two unrelated trainers in one graph would train
+    the same model object in some arbitrary order, which is never what was meant.
+    Nothing but another stage may consume a stage's output yet, because the
+    compiler builds every transform before the first stage starts.
+    """
     process = [n for n in graph.nodes if _kind(classes, n) is NodeKind.PROCESS]
     if not process:
         return [ValidationError("graph has no process node -- nothing would run")]
-    if len(process) > 1:
-        ids = ", ".join(n.id for n in process)
-        return [
-            ValidationError(
-                f"v1 allows one process node per graph; found {len(process)}: {ids}",
-                node_id=process[1].id,
+    out: list[ValidationError] = []
+    ancestors = _data_ancestors(graph, classes)
+    process_ids = {n.id for n in process}
+    for node in graph.nodes:
+        if (
+            _kind(classes, node) is NodeKind.TRANSFORM
+            and ancestors[node.id] & process_ids
+        ):
+            out.append(
+                ValidationError(
+                    "a transform cannot take a training stage's output yet "
+                    "(only another training stage can)",
+                    node_id=node.id,
+                )
             )
-        ]
-    return []
+    if len(process) == 1:
+        return out
+    for node in process:
+        cls = classes.get(node.id)
+        if cls is not None and getattr(cls, "stage_arg", None) is None:
+            out.append(
+                ValidationError(
+                    f"{node.type} cannot run as one stage of several",
+                    node_id=node.id,
+                )
+            )
+    ordered = sorted(process, key=lambda n: len(ancestors[n.id] & process_ids))
+    for before, after in itertools.pairwise(ordered):
+        if before.id not in ancestors[after.id]:
+            out.append(
+                ValidationError(
+                    f"training stages must form a chain: wire {before.id}.model "
+                    f"into {after.id}.model (or remove one)",
+                    node_id=after.id,
+                )
+            )
+    return out
+
+
+def _data_ancestors(
+    graph: Graph, classes: dict[str, type[Node]]
+) -> dict[str, set[str]]:
+    """Every node each node depends on, ignoring step-stream subscriptions."""
+    parents: dict[str, set[str]] = {n.id: set() for n in graph.nodes}
+    for edge in graph.edges:
+        src_cls = classes.get(edge.src.node)
+        spec = src_cls.outputs.get(edge.src.port) if src_cls else None
+        if spec is not None and spec.type is PortType.STEP_STREAM:
+            continue
+        if edge.dst.node in parents and edge.src.node in parents:
+            parents[edge.dst.node].add(edge.src.node)
+    memo: dict[str, set[str]] = {}
+
+    def walk(nid: str, seen: frozenset[str] = frozenset()) -> set[str]:
+        if nid in memo:
+            return memo[nid]
+        acc: set[str] = set()
+        for p in parents[nid]:
+            if p in seen:  # cycle; reported by _check_acyclic
+                continue
+            acc |= {p} | walk(p, seen | {nid})
+        memo[nid] = acc
+        return acc
+
+    return {nid: walk(nid) for nid in parents}
 
 
 def _check_observers(

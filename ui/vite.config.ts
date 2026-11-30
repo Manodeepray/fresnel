@@ -13,6 +13,7 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,
+        ws: true, // the run stream (/api/ws/runs/{id}) is a WebSocket
         rewrite: (p) => p.replace(/^\/api/, ''),
       },
     },

@@ -97,14 +97,37 @@ def test_no_process_node(graph: Graph) -> None:
     assert any("no process node" in str(p) for p in problems)
 
 
-def test_two_process_nodes(graph: Graph) -> None:
+def test_two_unchained_process_nodes(graph: Graph) -> None:
+    """Two trainers on the same model with no order between them are rejected."""
     graph.nodes.append(NodeInstance("train2", "train.loop", {"steps": 5}))
     graph.edges += [
         Edge(PortRef("model", "model"), PortRef("train2", "model")),
         Edge(PortRef("data", "dataset"), PortRef("train2", "dataset")),
     ]
     problems = validate(graph, strict=False)
-    assert any("one process node" in str(p) for p in problems)
+    chain = [p for p in problems if "must form a chain" in p.message]
+    assert chain and "train.model" in chain[0].message + "train2.model"
+
+
+def test_chained_process_nodes_are_valid(graph: Graph) -> None:
+    """`train.model -> train2.model`: two stages of one run."""
+    graph.nodes.append(NodeInstance("train2", "train.loop", {"steps": 5}))
+    graph.edges += [
+        Edge(PortRef("train", "model"), PortRef("train2", "model")),
+        Edge(PortRef("data", "dataset"), PortRef("train2", "dataset")),
+    ]
+    assert validate(graph, strict=False) == []
+
+
+def test_transform_cannot_consume_a_stage(graph: Graph) -> None:
+    """Transforms are built before training starts, so they cannot read its output."""
+    graph.nodes.append(NodeInstance("again", "models.nano_gpt", {}))
+    graph.edges.append(Edge(PortRef("train", "model"), PortRef("again", "dataset")))
+    problems = validate(graph, strict=False)
+    assert any(
+        p.node_id == "again" and "training stage's output" in p.message
+        for p in problems
+    )
 
 
 def test_orphan_observer(graph: Graph) -> None:

@@ -17,6 +17,7 @@ ports are resolved by graph topology, params by the user typing in a box.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal, cast, get_args
@@ -42,6 +43,7 @@ class PortType(StrEnum):
     CHECKPOINT = "checkpoint"
     ACTIVATIONS = "activations"
     ARTIFACT = "artifact"
+    REWARD = "reward"
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,7 +64,7 @@ class PortSpec:
             raise SpecError(f"port type must be a PortType, got {self.type!r}")
 
 
-ParamKind = Literal["int", "float", "str", "bool", "choice", "path"]
+ParamKind = Literal["int", "float", "str", "bool", "choice", "path", "device"]
 
 _NUMERIC: frozenset[str] = frozenset({"int", "float"})
 
@@ -76,7 +78,13 @@ _PY_TYPES: dict[str, tuple[type, ...]] = {
     "bool": (bool,),
     "choice": (str,),
     "path": (str,),
+    "device": (str,),
 }
+
+#: Values a `device` param accepts. The canvas offers the server's real devices
+#: (`GET /api/system/devices`); this is the syntax check. Meanings are in
+#: `fresnel/lib/devices.py`.
+DEVICE_PATTERN = re.compile(r"^(inherit|auto|cpu|mps|cuda(:\d+)?)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +158,11 @@ class ParamSpec:
         ):
             names = " or ".join(t.__name__ for t in allowed)
             raise ParamError(f"expected {names}, got {type(value).__name__}")
+
+        if self.type == "device" and not DEVICE_PATTERN.match(str(value)):
+            raise ParamError(
+                f"{value!r} is not a device (inherit, auto, cpu, mps, cuda, cuda:N)"
+            )
 
         if self.type == "choice" and self.choices and value not in self.choices:
             raise ParamError(f"{value!r} is not one of {list(self.choices)}")

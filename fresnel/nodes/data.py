@@ -34,4 +34,38 @@ class CharDatasetNode(TransformNode):
         "split": ParamSpec(
             "float", default=0.9, min=0.5, max=1.0, doc="Fraction used for training"
         ),
+        "device": ParamSpec(
+            "device",
+            default="inherit",
+            doc="inherit = keep on CPU, the trainer moves batches; or pin to cuda:N",
+        ),
+    }
+
+
+@register_node
+class ArithmeticNode(TransformNode):
+    """Addition problems with checkable answers -- the CPU test bench for trainers."""
+
+    type: ClassVar[str] = "data.arithmetic"
+    label: ClassVar[str] = "Arithmetic Task"
+    category: ClassVar[str] = "Data"
+    target: ClassVar[str] = "fresnel.data.arithmetic"
+    doc: ClassVar[str] = (
+        "Prompts like '12+07=' with a verifiable answer. Serves every trainer: "
+        "next-token text for SFT, preference pairs for DPO, prompts for GRPO."
+    )
+    outputs: ClassVar[dict[str, PortSpec]] = {
+        "dataset": PortSpec(
+            PortType.DATASET, doc="Task dataset (text, pairs, prompts)"
+        ),
+    }
+    params: ClassVar[dict[str, ParamSpec]] = {
+        "n_digits": ParamSpec("int", default=2, min=1, max=6, doc="Digits per operand"),
+        "block_size": ParamSpec("int", default=32, min=8, max=1024),
+        "seed": ParamSpec("int", default=0, doc="Train/val split seed"),
+        "device": ParamSpec(
+            "device",
+            default="inherit",
+            doc="inherit = keep on CPU, the trainer moves batches; or pin to cuda:N",
+        ),
     }

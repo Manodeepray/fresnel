@@ -12,6 +12,8 @@ from typing import Any
 
 import torch
 
+from fresnel.lib.devices import resolve_device
+
 
 class CharDataset:
     """Character-level tokenization of a text file, with a train/val split.
@@ -26,7 +28,7 @@ class CharDataset:
         path: str | Path,
         block_size: int = 128,
         split: float = 0.9,
-        device: str = "cpu",
+        device: str = "inherit",
     ) -> None:
         self.path = Path(path)
         if not self.path.is_file():
@@ -37,7 +39,9 @@ class CharDataset:
             raise ValueError(f"dataset file is empty: {self.path}")
 
         self.block_size = block_size
-        self.device = device
+        self.device = resolve_device(
+            device
+        )  # "inherit" -> cpu; the trainer moves batches
 
         self.vocab: list[str] = sorted(set(text))
         self.vocab_size: int = len(self.vocab)
@@ -105,7 +109,7 @@ def char_dataset(
     path: str | Path,
     block_size: int = 128,
     split: float = 0.9,
-    device: str = "cpu",
+    device: str = "inherit",
 ) -> CharDataset:
     """Build a `CharDataset`. The factory the `data.char_dataset` node wraps."""
     return CharDataset(path, block_size=block_size, split=split, device=device)

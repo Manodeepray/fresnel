@@ -33,7 +33,28 @@ from typing import Any
 
 from fresnel.errors import ControlError
 
-FRESNEL_HOME = Path(os.environ.get("FRESNEL_HOME", ".fresnel"))
+FRESNEL_HOME = Path(os.environ.get("FRESNEL_HOME", ".fresnel")).resolve()
+"""Root for runs, graphs and the metrics database. Resolved to an absolute path
+at import, so a process started from another directory -- a run, the API, an
+SSH session -- still finds the same files. `launch` passes it to every run."""
+
+METRICS_DB = "runs.duckdb"
+
+
+def metrics_db(path: str | Path = METRICS_DB, home: Path | str | None = None) -> Path:
+    """Where a metrics database lives. Relative paths are relative to the
+    FRESNEL home, not the working directory: the trainer, the API and the CLI
+    may each start somewhere else, and must all open the same file."""
+    p = Path(path)
+    if p.is_absolute():
+        return p
+    return home_dir(home) / p
+
+
+def home_dir(home: Path | str | None = None) -> Path:
+    """`home` if given, else the module's `FRESNEL_HOME` *at call time*, so a
+    caller that re-points it (`fresnel serve --home`) is seen everywhere."""
+    return (Path(home) if home is not None else FRESNEL_HOME).resolve()
 
 
 class ControlCommand(StrEnum):
@@ -307,3 +328,53 @@ def list_runs(home: Path | str | None = None) -> list[dict[str, Any]]:
 
     out.sort(key=lambda e: e.get("updated_at") or 0, reverse=True)
     return out
+
+
+# -- checkpoint refs -----------------------------------------------------------
+
+
+def resolve_run_ref(
+    path: str, home: Path | str | None = None, *, before: float | None = None
+) -> str:
+    """Turn `run:<id>[/<tag>]` into a checkpoint path; pass real paths through.
+
+    `run:latest` is the newest run with a final checkpoint; `run:latest-sft` the
+    newest whose graph has a `train.sft` node. `before` (a unix time) restricts
+    the search to checkpoints written before it -- that is how lineage answers
+    "which run did this run start from" after newer runs exist.
+    """
+    if not path.startswith("run:"):
+        return path
+    ref = path[4:]
+    run_id, _, tag = ref.partition("/")
+    want = ""
+    if run_id.startswith("latest"):
+        want = run_id.partition("-")[2]
+        run_id = latest_run(run_id, home, before=before)
+    checkpoints = RunDirs.for_run(run_id, home).checkpoints
+    # In a multi-stage run, `run:latest-sft` means the model as SFT left it,
+    # not the run's overall final (which later stages trained further).
+    staged = checkpoints / f"{want}_final.pt"
+    if want and not tag and staged.is_file():
+        return str(staged)
+    return str(checkpoints / f"{tag or 'final'}.pt")
+
+
+def latest_run(
+    selector: str, home: Path | str | None = None, *, before: float | None = None
+) -> str:
+    """The run id `run:<selector>` points at (`latest` or `latest-<trainer>`)."""
+    base = (Path(home) if home is not None else FRESNEL_HOME) / "runs"
+    want = selector.partition("-")[2]
+    found = []
+    for final in base.glob("*/checkpoints/final.pt"):
+        mtime = final.stat().st_mtime
+        if before is not None and mtime >= before:
+            continue
+        graph = final.parent.parent / "graph.json"
+        if want and (not graph.is_file() or f'"train.{want}"' not in graph.read_text()):
+            continue
+        found.append((mtime, final.parent.parent.name))
+    if not found:
+        raise FileNotFoundError(f"no run matches run:{selector} under {base}")
+    return max(found)[1]

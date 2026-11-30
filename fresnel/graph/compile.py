@@ -38,7 +38,7 @@ HEADER = """\
 # Identifiers the compiler itself emits, so a node cannot be allocated one of
 # them. `run` is deliberately absent: it is what a process node's `var_hint`
 # asks for, and reserving it would push that to `run_2`.
-_RESERVED = ("fresnel", "observers", "main")
+_RESERVED = ("fresnel", "observers", "main", "pipeline")
 
 
 def _format(source: str) -> str:
@@ -114,9 +114,8 @@ def compile_detailed(
     observers = [n for n in ordered if classes[n.id].kind is NodeKind.OBSERVER]
     processes = [n for n in ordered if classes[n.id].kind is NodeKind.PROCESS]
 
-    if len(processes) != 1:
-        raise CompileError(f"expected exactly one process node, got {len(processes)}")
-    process = processes[0]
+    if not processes:
+        raise CompileError("expected at least one process node, got 0")
 
     # Output port -> the variable holding it, accumulated as we emit.
     bound: dict[tuple[str, str], str] = {}
@@ -129,17 +128,29 @@ def compile_detailed(
         graph, classes, observers, names, imports, bound
     )
 
-    run_block = _emit_process(
-        graph,
-        classes,
-        process,
-        names,
-        imports,
-        bound,
-        observer_vars=observer_vars,
-        control=control,
-        run_id=run_id,
-    )
+    if len(processes) == 1:
+        run_block = _emit_process(
+            graph,
+            classes,
+            processes[0],
+            names,
+            imports,
+            bound,
+            observer_vars=observer_vars,
+            control=control,
+            run_id=run_id,
+        )
+    else:
+        run_block = _emit_pipeline(
+            graph,
+            classes,
+            processes,
+            names,
+            imports,
+            bound,
+            control=control,
+            run_id=run_id,
+        )
 
     header = HEADER.format(
         graph_id=graph.id,
@@ -153,7 +164,7 @@ def compile_detailed(
         source=_format(body.rstrip("\n") + "\n"),
         graph_id=graph.id,
         observer_vars=observer_vars,
-        process_node_id=process.id,
+        process_node_id=processes[0].id,
     )
 
 
@@ -283,7 +294,13 @@ def _emit_process(
     observer_vars: list[str],
     control: bool,
     run_id: str | None,
+    stage: tuple[str, str] | None = None,
 ) -> str:
+    """Emit one process node.
+
+    `stage` is `(variable name, stage expression)` when the node is one stage
+    of several; the stage then carries the control channel instead.
+    """
     cls = classes[node.id]
     if not issubclass(cls, ProcessNode):
         raise CompileError(f"{node.id} is not a process node")
@@ -293,12 +310,80 @@ def _emit_process(
     if cls.observers_arg:
         ctx.extra[cls.observers_arg] = "observers"
 
-    if control and cls.control_arg:
-        ctx.extra[cls.control_arg] = ctx.call(
-            "fresnel.runtime.ControlFile",
-            {"run_id": repr(run_id)} if run_id else {},
-        )
+    if stage is not None:
+        if not cls.stage_arg:
+            raise CompileError(f"{node.id} cannot run as one stage of several")
+        ctx.var_name, ctx.extra[cls.stage_arg] = stage
+    elif control and cls.control_arg:
+        ctx.extra[cls.control_arg] = _control_expr(ctx, run_id)
 
     emission = cls.emit(ctx)
     _record(emission, node, bound)
     return emission.code.rstrip("\n")
+
+
+def _control_expr(ctx: EmitContext, run_id: str | None) -> str:
+    return ctx.call(
+        "fresnel.runtime.ControlFile",
+        {"run_id": repr(run_id)} if run_id else {},
+    )
+
+
+def stage_name(node_type: str) -> str:
+    """`train.sft` -> `sft`: what a stage is called in checkpoints and status."""
+    return node_type.rsplit(".", 1)[-1]
+
+
+def _emit_pipeline(
+    graph: Graph,
+    classes: dict[str, type[Node]],
+    processes: list[NodeInstance],
+    names: NameAllocator,
+    imports: ImportCollector,
+    bound: dict[tuple[str, str], str],
+    *,
+    control: bool,
+    run_id: str | None,
+) -> str:
+    """Several chained process nodes: one `Pipeline`, one stage each, in order.
+
+    Every stage shares the observers list and the control channel, so pause and
+    stop work across stage boundaries and the step axis is continuous. Each
+    stage's variable is named after its trainer (`sft`, `grpo`, `dpo`), which is
+    also its stage name -- `sft_2` if the same trainer appears twice.
+    """
+    stage_vars = [names.allocate(stage_name(n.type)) for n in processes]
+    head = EmitContext(
+        node_id="pipeline", params={}, inputs={}, names=names, imports=imports
+    )
+    kwargs: dict[str, str] = {}
+    if control:
+        kwargs["control"] = _control_expr(head, run_id)
+    stages = "[" + ", ".join(repr(v) for v in stage_vars) + "]"
+    # Each stage's step count, so the run's total is known from step 1.
+    planned = [
+        classes[n.id].params["steps"].resolve(n.params.get("steps"))
+        if "steps" in classes[n.id].params
+        else None
+        for n in processes
+    ]
+    if all(isinstance(s, int) for s in planned):
+        kwargs = {"steps": repr(planned), **kwargs}
+    pipeline = head.call("fresnel.train.Pipeline", kwargs, positional=[stages])
+    chunks = [f"pipeline = {pipeline}"]
+    for node, var in zip(processes, stage_vars, strict=True):
+        chunks.append(
+            _emit_process(
+                graph,
+                classes,
+                node,
+                names,
+                imports,
+                bound,
+                observer_vars=[],
+                control=control,
+                run_id=run_id,
+                stage=(var, f"pipeline.stage({var!r})"),
+            )
+        )
+    return "\n".join(chunks)
