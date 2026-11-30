@@ -190,6 +190,17 @@ Copy `.env.example` to `.env` (gitignored), fill in one or more providers, and
 restart the server. Install the extra: `pip install -e ".[agent]"` (httpx,
 python-dotenv). Real model calls cost money; tests never make them.
 
+### Azure variable names
+
+`_azure_env` (`providers.py`) accepts the names the `openai` library's
+`AzureOpenAI` client uses as well as FRESNEL's own (`AZURE_ALIASES`), matching
+without regard to case or underscores: `AZURE_ENDPOINT`, `API_VERSION`,
+`OPENAI_API_VERSION`, `AZURE_API_KEY`, `AZURE_DEPLOYMENT`, and more.
+`_azure_base` keeps the endpoint as given (internal gateway hosts and path
+prefixes included) and drops only a pasted `/openai/deployments/...` tail. If
+no deployment is set, Azure is still offered, and the chat call asks for a
+deployment name in the model box.
+
 ## How to rebuild it from scratch
 
 1. Tools: a decorator registry of plain functions over `GraphStore`, `launch`,
